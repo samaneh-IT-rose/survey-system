@@ -1,0 +1,213 @@
+# -*- coding: utf-8 -*-
+"""فرم ارزیابی و مدیریت مورد حاد (حضوری) — گزینه‌ها، برچسب‌ها و اعتبارسنجی.
+
+این فرم برخلاف فرم‌های رضایت‌سنجی جدول امتیازدهی و وضعیت تماس ندارد؛
+به‌جای آن «نوع خطر»، «نوع ارجاع» و «شدت و فوریت» با چک‌باکس و بقیهٔ
+بخش‌ها با متن آزاد روی خطوط نقطه‌چین تکمیل می‌شود (عین فایل نمونهٔ
+RS-PS-14-01). داده‌های اختصاصی این فرم به‌صورت JSON در ستون
+surveys.acute_data ذخیره می‌شود.
+
+متن‌های گزینه‌ها و برچسب‌ها عین فایل نمونهٔ سفارش‌دهنده است.
+"""
+from __future__ import annotations
+
+import json
+
+# ── نوع خطر — عین نمونه (سایر + توضیحات جدا ذخیره می‌شود) ──
+ACUTE_RISK_TYPES: list[str] = [
+    "افکار خودکشی یا آسیب به خود",
+    "قصد یا اقدام به خودکشی",
+    "آسیب به دیگران",
+    "کودک آزاری",
+    "خشونت",
+    "بحران شدید",
+]
+
+# ── نوع ارجاع — عین نمونه ──
+ACUTE_REFERRAL_TYPES: list[str] = [
+    "روانشناس",
+    "روانپزشک",
+    "مددکاری",
+    "مرکز درمانی",
+    "اورژانس اجتماعی",
+    "اورژانس",
+    "کلینیک رز استان",
+]
+
+# ── شدت و فوریت — سه سطح (روی برگه فقط یکی تیک می‌خورد) ──
+ACUTE_SEVERITY_LEVELS: list[str] = [
+    "سطح ۱ (نیازمند پایش)",
+    "سطح ۲ (متوسط)",
+    "سطح ۳ (بالا)",
+]
+
+# ── فیلدهای متنی فرم حاد — (کلید JSON، برچسب رسمی نمونه، سقف نویسه) ──
+# برچسب‌ها در خروجی اکسل و استخراج داده استفاده می‌شوند.
+ACUTE_TEXT_FIELDS: list[tuple[str, str, int]] = [
+    ("current_danger", "افکار یا رفتار خطرناک فعلی", 1500),
+    ("psych_disorders", "اختلالات روانپزشکی", 1000),
+    ("hospitalization", "سابقه بستری در بیمارستان روانپزشکی", 1000),
+    ("suicide_attempt", "سابقه اقدام به خودکشی", 1000),
+    ("risk_factors", "عوامل خطر، برنامه، قصد یا دسترسی به وسیله", 1000),
+    ("protective_factors", "عوامل محافظت کننده و حمایت در دسترس", 1000),
+    ("immediate_action", "اقدام فوری انجام شده", 1500),
+    ("notify_person", "مسئول اطلاع‌رسانی یا ارجاع", 300),
+    ("referral_datetime", "روز و ساعت ارجاع", 100),
+    ("referral_destination", "مرجع ارجاع شده", 300),
+    ("contact_result", "نتیجه تماس و پذیرش مقصد", 2000),
+]
+
+# فیلدهای کوتاه جدا از فهرست متنی بالا (سن و نشانی)
+ACUTE_AGE_MAX = 3
+ACUTE_ADDRESS_MAX = 500
+ACUTE_OTHER_MAX = 300
+
+# کلیدهای مجاز JSON فیلدهای فرم حاد — برای پاک‌سازی ورودی
+_ACUTE_ALLOWED_KEYS = (
+    {"age", "address", "risk_types", "risk_other", "referral_types", "referral_other", "severity"}
+    | {key for key, _, _ in ACUTE_TEXT_FIELDS}
+)
+
+# برچسب ستون‌های فیلدهای سن/نشانی در خروجی‌ها
+ACUTE_EXTRA_LABELS: dict[str, str] = {
+    "age": "سن",
+    "address": "نشانی",
+    "risk_types": "نوع خطر",
+    "risk_other": "سایر (توضیحات نوع خطر)",
+    "referral_types": "نوع ارجاع",
+    "referral_other": "سایر (توضیحات نوع ارجاع)",
+    "severity": "شدت و فوریت",
+}
+
+
+def empty_acute_data() -> dict:
+    """ساختار پیش‌فرض خالی داده‌های فرم حاد."""
+    out: dict = {
+        "age": "",
+        "address": "",
+        "risk_types": [],
+        "risk_other": "",
+        "referral_types": [],
+        "referral_other": "",
+        "severity": "",
+    }
+    for key, _, _ in ACUTE_TEXT_FIELDS:
+        out[key] = ""
+    return out
+
+
+def parse_acute_data(raw: str | None) -> dict:
+    """خواندن امن JSON ستون acute_data — دادهٔ خراب/خالی → ساختار پیش‌فرض."""
+    data = empty_acute_data()
+    if not raw:
+        return data
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, ValueError):
+        return data
+    if not isinstance(parsed, dict):
+        return data
+    for key in _ACUTE_ALLOWED_KEYS:
+        if key in parsed and parsed[key] is not None:
+            data[key] = parsed[key]
+    # انواع لیستی — اطمینان از نوع
+    for key in ("risk_types", "referral_types"):
+        if not isinstance(data[key], list):
+            data[key] = []
+    return data
+
+
+def _clean_choice_list(raw, allowed: list[str], key: str, errors: dict) -> list[str]:
+    """پاک‌سازی فهرست چک‌باکس‌ها — فقط گزینه‌های رسمی نمونه پذیرفته می‌شود."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        errors[key] = "مقادیر این بخش باید فهرست گزینه‌ها باشد."
+        return []
+    out: list[str] = []
+    for item in raw:
+        text = str(item or "").strip()
+        if text and text in allowed and text not in out:
+            out.append(text)
+    return out
+
+
+def validate_acute_data(raw: dict) -> tuple[dict, dict[str, str]]:
+    """بررسی و پاک‌سازی داده‌های اختصاصی فرم مورد حاد.
+
+    همهٔ فیلدها اختیاری‌اند (برگه را می‌توان نیمه‌کاره هم ثبت کرد)؛ فقط
+    طول متن‌ها و عضویت گزینه‌ها کنترل می‌شود. خروجی: (دادهٔ پاک، خطاها).
+    """
+    errors: dict[str, str] = {}
+    clean = empty_acute_data()
+    raw = raw if isinstance(raw, dict) else {}
+
+    def _text(key: str, max_len: int) -> str:
+        val = str(raw.get(key) or "").strip()
+        if len(val) > max_len:
+            errors[key] = "این فیلد طولانی‌تر از حد مجاز است."
+        return val[:max_len]
+
+    clean["age"] = _text("age", ACUTE_AGE_MAX)
+    if clean["age"] and not clean["age"].isdigit():
+        errors["age"] = "سن باید فقط عدد باشد."
+    clean["address"] = _text("address", ACUTE_ADDRESS_MAX)
+
+    clean["risk_types"] = _clean_choice_list(raw.get("risk_types"), ACUTE_RISK_TYPES + ["سایر"], "risk_types", errors)
+    clean["risk_other"] = _text("risk_other", ACUTE_OTHER_MAX)
+    clean["referral_types"] = _clean_choice_list(raw.get("referral_types"), ACUTE_REFERRAL_TYPES + ["سایر"], "referral_types", errors)
+    clean["referral_other"] = _text("referral_other", ACUTE_OTHER_MAX)
+
+    severity = str(raw.get("severity") or "").strip()
+    if severity and severity not in ACUTE_SEVERITY_LEVELS:
+        errors["severity"] = "سطح شدت و فوریت معتبر نیست."
+    clean["severity"] = severity
+
+    for key, _, max_len in ACUTE_TEXT_FIELDS:
+        clean[key] = _text(key, max_len)
+    return clean, errors
+
+
+def acute_data_to_json(clean: dict) -> str:
+    """ذخیرهٔ دادهٔ پاک به‌صورت JSON فشرده."""
+    return json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
+
+
+def acute_field_label(key: str) -> str:
+    """برچسب فارسی یک فیلد فرم حاد — برای اکسل/استخراج."""
+    for k, label, _ in ACUTE_TEXT_FIELDS:
+        if k == key:
+            return label
+    return ACUTE_EXTRA_LABELS.get(key, key)
+
+
+def acute_column_keys() -> list[str]:
+    """ترتیب استاندارد ستون‌های فرم حاد در خروجی اکسل/استخراج."""
+    return [
+        "age",
+        "address",
+        "severity",
+        "risk_types",
+        "risk_other",
+        "referral_types",
+        "referral_other",
+        *(key for key, _, _ in ACUTE_TEXT_FIELDS),
+    ]
+
+
+def acute_cell_value(data: dict, key: str) -> str:
+    """مقدار یک ستون برای خروجی اکسل/استخراج — لیست‌ها با «، » به هم می‌چسبند.
+
+    گزینهٔ «سایر» به‌همراه توضیحاتش به‌شکل «سایر (توضیح)» می‌آید تا در اکسل تکرار نشود.
+    """
+    val = data.get(key)
+    if isinstance(val, list):
+        other_key = "risk_other" if key == "risk_types" else "referral_other"
+        other = str(data.get(other_key) or "").strip()
+        has_other = "سایر" in val
+        parts = [str(v).strip() for v in val if str(v).strip() and str(v) != "سایر"]
+        text = "، ".join(parts)
+        if has_other or other:
+            text = (text + "، " if text else "") + (f"سایر ({other})" if other else "سایر")
+        return text
+    return str(val or "")

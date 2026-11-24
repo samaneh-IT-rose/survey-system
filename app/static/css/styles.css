@@ -611,3 +611,17 @@ html[data-mode="dark"] .lf-msg.ok { background: #12261a; color: #4ade80; border-
 .lf-inner.signup input { padding: 8px 11px; font-size: 13.5px; border-radius: 9px; }
 .lf-inner.signup .lf-submit { padding: 9px; font-size: 14px; margin-top: 1px; }
 .lf-note { font-size: 10.5px; color: var(--muted); line-height: 1.65; margin: 0; }
+
+/* ---------- فرم مورد حاد حضوری — گروه‌های چک‌باکس (نسخهٔ 1.11.0) ---------- */
+.grouplabel { display: block; font-size: 13px; font-weight: 700; margin-bottom: 8px; color: var(--text); }
+.checkgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 700px) { .checkgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 460px) { .checkgrid { grid-template-columns: 1fr; } }
+.checkgrid .tickline {
+  display: flex; align-items: center; gap: 9px; padding: 8px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; background: var(--bg);
+}
+.checkgrid .tickline:has(input:checked) { border-color: var(--primary); background: var(--soft); }
+.checkgrid .tickline input { accent-color: var(--primary); width: 17px; height: 17px; cursor: pointer; }
+.checkgrid .tickline span { font-size: 13.5px; }
+.checkgrid .tickline input:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }

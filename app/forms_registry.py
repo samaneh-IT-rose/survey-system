@@ -19,6 +19,9 @@
   strengths_label  — برچسب فیلد نقاط قوت (فقط وقتی has_strengths=True؛ نام خدمت همان فرم)
   overall_question — سؤال «رضایت کل» آن فرم برای تحلیل تلفیقی بین‌فرمی
   enabled          — اگر False شود، فرم از منو/ثبت/گزارش‌ها حذف می‌شود
+  kind             — «survey» = فرم رضایت‌سنجی (جدول امتیاز + وضعیت تماس)
+                     «case» = فرم موردی/بالدیسی (مثل مورد حاد — بدون جدول امتیاز)
+  form_code        — کد رسمی سربرگ نسخهٔ چاپی (عین فایل نمونهٔ همان فرم)
 """
 from __future__ import annotations
 
@@ -37,6 +40,8 @@ SURVEY_FORMS: list[dict] = [
         "strengths_label": "نقاط قوت مشاوره تلفنی",
         "overall_question": "رضایت کلی از جلسه مشاوره",
         "enabled": True,
+        "kind": "survey",
+        "form_code": "RS-PS-09-01",
     },
     {
         "key": "individual",
@@ -51,6 +56,8 @@ SURVEY_FORMS: list[dict] = [
         "has_strengths": False,
         "overall_question": "به طور کلی رضایت شما از کیفیت کلی جلسه مشاوره چقدر بود؟",
         "enabled": True,
+        "kind": "survey",
+        "form_code": "RS-PS-09-01",
     },
     {
         "key": "group",
@@ -70,6 +77,29 @@ SURVEY_FORMS: list[dict] = [
         # سؤال «رضایت» فرم گروهی برای «تحلیل تلفیقی همهٔ فرم‌ها»
         "overall_question": "از نحوه مدیریت جلسه و تسلط مشاور بر موضوع چقدر رضایت داشتید؟",
         "enabled": True,
+        "kind": "survey",
+        "form_code": "RS-PS-09-01",
+    },
+    {
+        # فرم موردی/بالدیسی — عین فایل نمونهٔ RS-PS-14-01 (دو صفحه‌ای)
+        # این فرم جدول امتیازدهی و وضعیت تماس ندارد؛ بخش‌ها: اطلاعات فردی،
+        # ارزیابی اولیه (نوع خطر / نوع ارجاع / شدت و فوریت + متن آزاد)،
+        # اطلاعات ارجاع و امضای کارشناس نظارت حرفه‌ای.
+        # دادهٔ اختصاصی در ستون surveys.acute_data (JSON) ذخیره می‌شود.
+        "key": "acute",
+        "title": "فرم ارزیابی و مدیریت مورد حاد (حضوری)",
+        "short_title": "مورد حاد حضوری",
+        "url": "/form/acute",
+        "sheet_template": "sheet_acute.html",
+        "subject_label": "اطلاعات فردی",
+        "phone_label": "شماره تماس",
+        "service_date_label": "تاریخ",
+        "section4_title": "اطلاعات ارجاع",
+        "has_strengths": False,
+        "overall_question": "",
+        "enabled": True,
+        "kind": "case",
+        "form_code": "RS-PS-14-01",
     },
     # فرم‌های بعدی همین‌جا اضافه می‌شوند — منو و گزارش‌ها خودکار به‌روز می‌شوند.
 ]

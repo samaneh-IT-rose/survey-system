@@ -139,6 +139,9 @@ class Survey(Base):
     supervisor_signature: Mapped[str] = mapped_column(String(255), nullable=False, default="", server_default="")
     # انتقادات و پیشنهادات — بخش مشترک همهٔ فرم‌ها (نسخهٔ 1.9.0)
     criticism: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # دادهٔ اختصاصی فرم مورد حاد (نسخهٔ 1.11.0) — JSON شامل سن، نشانی، نوع خطر،
+    # نوع ارجاع، شدت و فوریت و فیلدهای متنی؛ برای بقیهٔ فرم‌ها رشتهٔ خالی
+    acute_data: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_now_tz

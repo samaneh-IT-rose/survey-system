@@ -50,6 +50,8 @@ SURVEY_NEW_COLUMNS: dict[str, str] = {
     "supervisor_signature": "VARCHAR(255) NOT NULL DEFAULT ''",
     # بخش انتقادات و پیشنهادات — مشترک همهٔ فرم‌ها (نسخهٔ 1.9.0)
     "criticism": "TEXT NOT NULL DEFAULT ''",
+    # دادهٔ اختصاصی فرم مورد حاد — JSON (نسخهٔ 1.11.0)
+    "acute_data": "TEXT NOT NULL DEFAULT ''",
 }
 
 

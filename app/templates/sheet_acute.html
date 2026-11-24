@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ form_title }}</title>
+    <style>
+        /* ===== عین فایل نمونهٔ «فرم ارزیابی و مدیریت مورد حاد (حضوری)» — کد RS-PS-14-01 =====
+           فقط سه تفاوت (بدون تغییر ظاهری دیگر):
+           ۱) فونت‌ها به‌جای CDN از داخل پروژه بار می‌شوند تا بدون اینترنت هم همین ظاهر دیده شود
+           ۲) مقادیر رکورد از سامانه داخل کادرها/خطوط نقطه‌چین می‌نشیند و تیک‌ها زده می‌شود
+           ۳) در بالای صفحه نوار چاپ نمایشی وجود دارد که در چاپ حذف می‌شود */
+
+        @font-face {
+            font-family: "B Zar";
+            src: url("/app/static/fonts/BZar.ttf") format("truetype");
+            font-weight: 400;
+        }
+        @font-face {
+            font-family: "B Zar";
+            src: url("/app/static/fonts/BZarBd.ttf") format("truetype");
+            font-weight: 700;
+        }
+        @font-face {
+            font-family: "B Titr";
+            src: url("/app/static/fonts/BTitr.ttf") format("truetype");
+            font-weight: 700;
+        }
+        @font-face {
+            font-family: "Vazirmatn";
+            src: url("/app/static/fonts/Vazirmatn-Regular.woff2") format("woff2");
+            font-weight: 400;
+        }
+        @font-face {
+            font-family: "Vazirmatn";
+            src: url("/app/static/fonts/Vazirmatn-Bold.woff2") format("woff2");
+            font-weight: 700;
+        }
+
+        :root {
+            --border-color: #222;
+            --dotted-color: #444;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'B Zar', 'B Nazanin', 'Vazirmatn', sans-serif;
+            background-color: #f4f6f8;
+            margin: 0;
+            padding: 20px;
+            color: #1c1c1c;
+        }
+
+        /* نوار چاپ — فقط در نمای مرورگر */
+        .printbar { position: fixed; top: 12px; left: 12px; z-index: 9; display: flex; gap: 8px; }
+        .printbar button {
+            font-family: inherit; font-size: 14px; padding: 10px 18px; border-radius: 10px;
+            border: 1px solid #2980b9; background: #2980b9; color: #fff; cursor: pointer;
+            box-shadow: 0 6px 16px rgba(0,0,0,.18);
+        }
+        .printbar button.ghost { background: #fff; color: #2980b9; }
+
+        /* ===== قاب دودخطی دور کل صفحه — عین نمونه ===== */
+        .page {
+            max-width: 920px;
+            margin: 0 auto;
+            background: #fff;
+            border: 3px solid #000;
+            padding: 4px;
+        }
+        .page-inner {
+            border: 1px solid #000;
+            padding: 14px 16px 16px;
+        }
+
+        /* ===== سربرگ: کد فرم + تاریخ (راست)، عنوان (میانه)، لوگو (چپ) ===== */
+        .header-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 14px;
+        }
+        .header-table td {
+            border: 1.3px solid var(--border-color);
+            vertical-align: middle;
+        }
+        .header-table .meta-cell { width: 172px; font-size: 15px; padding: 0; }
+        .header-table .meta-row { padding: 9px 11px; }
+        .header-table .meta-row + .meta-row { border-top: 1.3px solid var(--border-color); }
+        .header-table .title-cell {
+            text-align: center;
+            font-family: 'B Titr', 'Vazirmatn', sans-serif;
+            font-size: 21px;
+            font-weight: bold;
+            padding: 8px 10px;
+        }
+        .header-table .logo-cell { text-align: center; width: 120px; padding: 8px 10px; }
+        .header-table .logo-cell img { max-height: 74px; max-width: 90px; object-fit: contain; }
+
+        /* ===== بخش‌های داخل کادر ===== */
+        .sec-box { border: 1px solid var(--border-color); padding: 12px 16px 16px; }
+        .sec-box + .sec-box, .sec-box + .sign-table, .sign-table + .sec-box { margin-top: 8px; }
+        .sec-title { font-weight: bold; font-size: 16.5px; margin: 2px 0 14px; }
+        .sec-title .bullet { display: inline-block; width: 9px; height: 9px; background: #000; border-radius: 50%; margin-left: 7px; vertical-align: 1px; }
+
+        /* ردیف دو ستونهٔ اطلاعات فردی */
+        .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 38px; }
+        .fld { display: flex; align-items: flex-end; gap: 7px; margin-bottom: 12px; }
+        .fld label { white-space: nowrap; font-size: 15px; }
+        .fld .dline { flex: 1; }
+
+        /* خط نقطه‌چین — روی آن مقدار رکورد می‌نشیند */
+        .dline {
+            min-height: 21px;
+            border-bottom: 1.6px dotted var(--dotted-color);
+            font-size: 14.5px; line-height: 20px; padding: 0 4px 2px;
+            white-space: pre-wrap; word-break: break-word;
+        }
+
+        /* ===== گروه‌های چک‌باکس — عین نمونه: متن، سپس کادر مربع در سمت چپ ===== */
+        .group-label { font-weight: bold; font-size: 15.5px; margin: 6px 0 10px; }
+        .group-label.plain { font-weight: normal; font-size: 14.5px; margin: 2px 0 6px; }
+        .ck-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 24px; margin-bottom: 6px; }
+        .ck {
+            display: flex; align-items: flex-end; justify-content: flex-start; gap: 8px;
+            font-size: 14.5px; line-height: 1.45;
+        }
+        .ck .ck-text { order: 1; }
+        .ck .dline { order: 2; flex: 1; min-height: 19px; }
+        .ck .cbox { order: 3; }
+        .cbox {
+            display: inline-block; width: 14px; height: 14px; flex: 0 0 auto;
+            border: 1.4px solid #1c1c1c; position: relative; background: #fff;
+        }
+        .cbox.on::after {
+            content: ""; position: absolute; top: 0px; right: 3.5px;
+            width: 5px; height: 9.5px;
+            border-right: 1.9px solid #000; border-bottom: 1.9px solid #000;
+            transform: rotate(41deg);
+        }
+
+        /* متن آزاد روی چند خط نقطه‌چین */
+        .open-lines { margin: 4px 0 10px; }
+        .open-lines .dline { margin-bottom: 9px; }
+
+        /* ===== فوتر امضاها — دو کادر بلند ===== */
+        .sign-table {
+            width: 100%; border-collapse: collapse; margin-top: 8px;
+        }
+        .sign-table td {
+            border: 1.3px solid var(--border-color);
+            width: 50%; height: 150px;
+            text-align: center; vertical-align: top;
+            padding: 12px 10px;
+            font-size: 15px;
+        }
+        .sign-table td .dline { min-height: 24px; margin: 10px auto 0; max-width: 85%; }
+
+        /* ===== انطباق موبایل ===== */
+        @media (max-width: 720px) {
+            body { padding: 8px; }
+            .page-inner { padding: 10px 8px; }
+            .header-table .title-cell { font-size: 15px; }
+            .header-table .meta-cell { width: 128px; font-size: 12.5px; }
+            .header-table .meta-row { padding: 6px 7px; }
+            .two-col { grid-template-columns: 1fr; }
+            .ck-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
+            .sec-title { font-size: 15px; }
+            .fld label, .ck { font-size: 13.5px; }
+            .sign-table td { height: 120px; font-size: 13.5px; }
+        }
+
+        /* ===== تنظیمات چاپ A4 ===== */
+        @page { size: A4; margin: 1.1cm; }
+
+        @media print {
+            body { background: #fff; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .printbar { display: none !important; }
+            .page { max-width: 100%; border-width: 2.5pt; margin: 0; }
+            .page-inner { padding: 10pt 12pt; }
+            .header-table td { padding: 0; }
+            .header-table .meta-cell { width: 132pt; font-size: 9.5pt; }
+            .header-table .meta-row { padding: 5pt 7pt; }
+            .header-table .title-cell { font-size: 14pt; padding: 5pt 7pt; }
+            .header-table .logo-cell { width: 85pt; padding: 5pt 7pt; }
+            .header-table .logo-cell img { max-height: 52pt; }
+            .sec-box { padding: 8pt 12pt 10pt; }
+            .sec-title { font-size: 11.5pt; margin-bottom: 9pt; }
+            .sec-title .bullet { width: 6pt; height: 6pt; }
+            .fld label, .ck { font-size: 10pt; }
+            .group-label { font-size: 10.5pt; }
+            .group-label.plain { font-size: 10pt; }
+            .ck-row { gap: 4pt 16pt; }
+            .cbox { width: 11pt; height: 11pt; border-width: 1.1pt; }
+            .cbox.on::after { width: 4pt; height: 7.5pt; top: -0.5pt; right: 2.8pt; border-width: 1.5pt; }
+            .dline { min-height: 15pt; line-height: 14pt; font-size: 10pt; border-bottom: 1.2pt dotted #333; }
+            .ck .dline { min-height: 13.5pt; }
+            .open-lines .dline { margin-bottom: 6.5pt; }
+            .two-col { gap: 2pt 26pt; }
+            .fld { margin-bottom: 8pt; }
+            .sign-table td { height: 105pt; font-size: 10.5pt; }
+            .sign-table td { break-inside: avoid; page-break-inside: avoid; }
+            .open-lines { break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- نوار چاپ — فقط روی صفحه نمایش دیده می‌شود -->
+    {% if interactive %}
+    <div class="printbar">
+        <button type="button" onclick="window.print()">🖨 چاپ (کاغذ A4، مقیاس ۱۰۰٪)</button>
+        <button type="button" class="ghost" onclick="window.close()">بستن</button>
+    </div>
+    {% endif %}
+
+    {% set A = record.acute_data or {} %}
+
+    {# خطوط نقطه‌چین — حداقل n خط؛ اگر متن چندخطی بود بیشتر می‌شود #}
+    {% macro dlines(text, n) -%}
+        {%- set parts = (text or "").split("\n") -%}
+        {%- set count = [n, parts|length]|max -%}
+        {%- for i in range(count) -%}
+        <div class="dline">{{ parts[i] if i < parts|length else "" }}</div>
+        {%- endfor -%}
+    {%- endmacro %}
+
+    {% set addr_parts = (A.address or "").split("\n") %}
+
+    <div class="page">
+      <div class="page-inner">
+
+        <!-- سربرگ: کد فرم + تاریخ (راست)، عنوان (میانه)، لوگو (چپ) — عین نمونه -->
+        <table class="header-table">
+            <tr>
+                <td class="meta-cell">
+                    <div class="meta-row">کد فرم : {{ form_code }}</div>
+                    <div class="meta-row">تاریخ : {{ record.survey_date_jalali }}</div>
+                </td>
+                <td class="title-cell">{{ form_title }}</td>
+                <td class="logo-cell">
+                    <img src="/app/static/logo/logo.png" alt="راه زندگی">
+                </td>
+            </tr>
+        </table>
+
+        <!-- بخش ۱: اطلاعات فردی -->
+        <div class="sec-box">
+            <div class="sec-title"><span class="bullet"></span>اطلاعات فردی</div>
+            <div class="two-col">
+                <div class="fld">
+                    <label>نام و نام خانوادگی:</label>
+                    {{ dlines(record.first_name ~ " " ~ record.last_name, 1) }}
+                </div>
+                <div class="fld">
+                    <label>سن:</label>
+                    {{ dlines(A.age or "", 1) }}
+                </div>
+                <div class="fld">
+                    <label>کد ملی:</label>
+                    {{ dlines(record.national_code, 1) }}
+                </div>
+                <div class="fld">
+                    <label>شماره تماس:</label>
+                    {{ dlines(record.phone, 1) }}
+                </div>
+                <div class="fld">
+                    <label>استان:</label>
+                    {{ dlines(record.province.name, 1) }}
+                </div>
+                <div class="fld">
+                    <label>شهرستان:</label>
+                    {{ dlines(record.county.name, 1) }}
+                </div>
+            </div>
+            <div class="fld" style="margin-bottom:9px">
+                <label>نشانی:</label>
+                {{ dlines(addr_parts[0] if addr_parts else "", 1) }}
+            </div>
+            {% if addr_parts|length > 1 %}
+            <div class="open-lines" style="margin-top:-4px">
+                {% for line in addr_parts[1:] %}
+                <div class="dline">{{ line }}</div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="dline" style="margin-bottom:2px"></div>
+            {% endif %}
+        </div>
+
+        <!-- بخش ۲: ارزیابی اولیه -->
+        {% set RT = A.risk_types or [] %}
+        {% set RF = A.referral_types or [] %}
+        <div class="sec-box">
+            <div class="sec-title"><span class="bullet"></span>ارزیابی اولیه</div>
+
+            <div class="group-label">نوع خطر:</div>
+            <div class="ck-row">
+                <div class="ck"><span class="ck-text">افکار خودکشی یا آسیب به خود</span><span class="cbox{% if "افکار خودکشی یا آسیب به خود" in RT %} on{% endif %}"></span></div>
+                <div class="ck"><span class="ck-text">قصد یا اقدام به خودکشی</span><span class="cbox{% if "قصد یا اقدام به خودکشی" in RT %} on{% endif %}"></span></div>
+                <div class="ck"><span class="ck-text">آسیب به دیگران</span><span class="cbox{% if "آسیب به دیگران" in RT %} on{% endif %}"></span></div>
+            </div>
+            <div class="ck-row">
+                <div class="ck"><span class="ck-text">کودک آزاری</span><span class="cbox{% if "کودک آزاری" in RT %} on{% endif %}"></span></div>
+                <div class="ck"><span class="ck-text">خشونت</span><span class="cbox{% if "خشونت" in RT %} on{% endif %}"></span></div>
+                <div class="ck"><span class="ck-text">بحران شدید</span><span class="cbox{% if "بحران شدید" in RT %} on{% endif %}"></span></div>
+            </div>
+            <div class="ck-row" style="margin-bottom:4px">
+                <div class="ck" style="grid-column: 1 / -1">
+                    <span class="ck-text">سایر (توضیحات:</span>
+                    <div class="dline" style="max-width:420px">{{ A.risk_other or "" }}</div>
+                    <span class="ck-text">)</span>
+                    <span class="cbox{% if "سایر" in RT %} on{% endif %}"></span>
+                </div>
+            </div>
+
+            <div class="group-label">نوع ارجاع:</div>
+            <div class="ck-row">
+                <div class="ck"><span class="ck-text">روانشناس</span><span class="cbox{% if "روانشناس" in RF %} on{% endif %}"></span></div>
+                <div class="ck"><span class="ck-text">روانپزشک</span><span class="cbox{% if "روانپزشک" in RF %} on{% endif %}"></span></div>
+                <div class="ck"><span class="ck-text">مددکاری</span><span class="cbox{% if "مددکاری" in RF %} on{% endif %}"></span></div>
+            </div>
+            <div class="ck-row">
+                <div class="ck"><span class="ck-text">مرکز درمانی</span><span class="cbox{% if "مرکز درمانی" in RF %} on{% endif %}"></span></div>
+                <div class="ck"><span class="ck-text">اورژانس اجتماعی</span><span class="cbox{% if "اورژانس اجتماعی" in RF %} on{% endif %}"></span></div>
+                <div class="ck"><span class="ck-text">اورژانس</span><span class="cbox{% if "اورژانس" in RF %} on{% endif %}"></span></div>
+            </div>
+            <div class="ck-row">
+                <div class="ck"><span class="ck-text">کلینیک رز استان</span><span class="cbox{% if "کلینیک رز استان" in RF %} on{% endif %}"></span></div>
+                <div class="ck" style="grid-column: 2 / -1">
+                    <span class="ck-text">سایر (توضیحات:</span>
+                    <div class="dline" style="max-width:300px">{{ A.referral_other or "" }}</div>
+                    <span class="ck-text">)</span>
+                    <span class="cbox{% if "سایر" in RF %} on{% endif %}"></span>
+                </div>
+            </div>
+
+            <div class="group-label">شدت و فوریت:</div>
+            <div class="ck-row" style="margin-bottom:12px">
+                <div class="ck"><span class="ck-text">سطح ۱ (نیازمند پایش)</span><span class="cbox{% if A.severity == "سطح ۱ (نیازمند پایش)" %} on{% endif %}"></span></div>
+                <div class="ck"><span class="ck-text">سطح ۲ (متوسط)</span><span class="cbox{% if A.severity == "سطح ۲ (متوسط)" %} on{% endif %}"></span></div>
+                <div class="ck"><span class="ck-text">سطح ۳ (بالا)</span><span class="cbox{% if A.severity == "سطح ۳ (بالا)" %} on{% endif %}"></span></div>
+            </div>
+
+            <div class="group-label">افکار یا رفتار خطرناک فعلی:</div>
+            <div class="open-lines">
+                {{ dlines(A.current_danger or "", 3) }}
+            </div>
+
+            <div class="group-label">سابقه قبلی:</div>
+            <div class="group-label plain">۱. اختلالات روانپزشکی:</div>
+            <div class="open-lines">{{ dlines(A.psych_disorders or "", 2) }}</div>
+            <div class="group-label plain">۲. سابقه بستری در بیمارستان روانپزشکی:</div>
+            <div class="open-lines">{{ dlines(A.hospitalization or "", 2) }}</div>
+            <div class="group-label plain">۳. سابقه اقدام به خودکشی:</div>
+            <div class="open-lines">{{ dlines(A.suicide_attempt or "", 2) }}</div>
+
+            <div class="group-label">عوامل خطر، برنامه، قصد یا دسترسی به وسیله (در صورت مرتبط بودن):</div>
+            <div class="open-lines">{{ dlines(A.risk_factors or "", 2) }}</div>
+
+            <div class="group-label">عوامل محافظت کننده و حمایت در دسترس:</div>
+            <div class="open-lines">{{ dlines(A.protective_factors or "", 2) }}</div>
+
+            <div class="group-label">اقدام فوری انجام شده:</div>
+            <div class="open-lines">{{ dlines(A.immediate_action or "", 4) }}</div>
+        </div>
+
+        <!-- بخش ۳: اطلاعات ارجاع -->
+        <div class="sec-box">
+            <div class="sec-title"><span class="bullet"></span>اطلاعات ارجاع</div>
+            <div class="fld">
+                <label>مسئول اطلاع‌رسانی یا ارجاع:</label>
+                {{ dlines(A.notify_person or "", 1) }}
+            </div>
+            <div class="fld">
+                <label>روز و ساعت ارجاع:</label>
+                {{ dlines(A.referral_datetime or "", 1) }}
+            </div>
+            <div class="fld">
+                <label>مرجع ارجاع شده:</label>
+                {{ dlines(A.referral_destination or "", 1) }}
+            </div>
+            <div class="group-label" style="margin-top:2px">نتیجه تماس و پذیرش مقصد:</div>
+            <div class="open-lines">{{ dlines(A.contact_result or "", 5) }}</div>
+        </div>
+
+        <!-- امضای کارشناس نظارت حرفه‌ای — دو کادر بلند عین نمونه -->
+        <table class="sign-table">
+            <tr>
+                <td>
+                    نام و نام خانوادگی کارشناس نظارت حرفه‌ای
+                    <div class="dline">{{ record.supervisor_name or "" }}</div>
+                </td>
+                <td>
+                    امضای کارشناس نظارت حرفه‌ای
+                    <div class="dline">{{ record.supervisor_signature or "" }}</div>
+                </td>
+            </tr>
+        </table>
+
+      </div>
+    </div>
+</body>
+</html>

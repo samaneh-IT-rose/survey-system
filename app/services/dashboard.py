@@ -104,6 +104,11 @@ def build_dashboard(db: Session, *, q=None, province_id=None, county_id=None,
 
     total = db.scalar(select(func.count()).select_from(ids_sub)) or 0
 
+    # فرم‌های موردی (مثل مورد حاد حضوری) وضعیت تماس و جدول امتیاز ندارند —
+    # در نرخ تکمیل، توزیع وضعیت تماس و تحلیل تلفیقی رضایت وارد نمی‌شوند
+    # (نسخهٔ 1.11.0)
+    case_keys = {f["key"] for f in enabled_forms() if f.get("kind") == "case"}
+
     completed_stmt = (
         select(func.count())
         .select_from(Survey)
@@ -112,7 +117,18 @@ def build_dashboard(db: Session, *, q=None, province_id=None, county_id=None,
         .where(Survey.id.in_(select(ids_sub.c.id)))
     )
     completed = db.scalar(completed_stmt) or 0
-    completion_rate = round(completed * 100.0 / total, 1) if total else 0.0
+    if case_keys:
+        # مخرج نرخ تکمیل فقط رکوردهای رضایت‌سنجی (بدون فرم‌های موردی)
+        case_total = db.scalar(
+            select(func.count())
+            .select_from(Survey)
+            .where(Survey.id.in_(select(ids_sub.c.id)))
+            .where(Survey.form_key.in_(case_keys))
+        ) or 0
+    else:
+        case_total = 0
+    survey_total_for_rate = max(0, total - case_total)
+    completion_rate = round(completed * 100.0 / survey_total_for_rate, 1) if survey_total_for_rate else 0.0
 
     # ── آمار هر سؤال: فراوانی پنج گزینه + پاسخ خالی (جداگانه) ──
     from ..services.form_template import questions_for_form
@@ -155,23 +171,29 @@ def build_dashboard(db: Session, *, q=None, province_id=None, county_id=None,
                 }
             )
 
-    # ── توزیع وضعیت تماس ──
-    by_contact_rows = db.execute(
+    # ── توزیع وضعیت تماس (بدون رکوردهای فرم‌های موردی — وضعیت تماس ندارند) ──
+    by_contact_stmt = (
         select(ContactOption.text, func.count())
         .select_from(Survey)
         .join(ContactOption, Survey.contact_option_id == ContactOption.id)
         .where(Survey.id.in_(select(ids_sub.c.id)))
         .group_by(ContactOption.text)
         .order_by(func.count().desc())
-    ).all()
+    )
+    if case_keys:
+        by_contact_stmt = by_contact_stmt.where(Survey.form_key.not_in(case_keys))
+    by_contact_rows = db.execute(by_contact_stmt).all()
     by_contact = [{"text": t, "count": n} for t, n in by_contact_rows]
 
-    blank_contact = db.scalar(
+    blank_contact_stmt = (
         select(func.count())
         .select_from(Survey)
         .where(Survey.id.in_(select(ids_sub.c.id)))
         .where(Survey.contact_option_id.is_(None))
-    ) or 0
+    )
+    if case_keys:
+        blank_contact_stmt = blank_contact_stmt.where(Survey.form_key.not_in(case_keys))
+    blank_contact = db.scalar(blank_contact_stmt) or 0
     if blank_contact:
         by_contact.append({"text": "بدون وضعیت", "count": blank_contact})
 
@@ -212,6 +234,9 @@ def build_dashboard(db: Session, *, q=None, province_id=None, county_id=None,
         per_form_forms = [f for f in per_form_forms if f and f["key"] in _keys]
     for f in per_form_forms:
         if not f:
+            continue
+        # فرم‌های موردی سؤال رضایت ندارند — در تحلیل تلفیقی نمی‌آیند
+        if f.get("kind") == "case":
             continue
         f_ids_sub = _apply_filters(
             apply_record_scope(select(Survey.id), user, db) if user is not None else select(Survey.id),

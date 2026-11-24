@@ -141,6 +141,7 @@ def v1_create_survey(payload: dict, key: ApiKey = Depends(current_api_key), db: 
 
     from ..models import SurveyAnswer
     from ..constants import RATING_LABEL_TO_SCORE
+    from ..services.acute import acute_data_to_json
     from sqlalchemy import delete as sa_delete
 
     survey = Survey(
@@ -153,6 +154,10 @@ def v1_create_survey(payload: dict, key: ApiKey = Depends(current_api_key), db: 
         survey_date=clean["survey_date"],
         contact_option_id=clean["contact_option_id"],
         form_key=clean["form_key"],
+        # فرم مورد حاد — JSON داده‌های اختصاصی (برای بقیهٔ فرم‌ها خالی)
+        acute_data=(
+            acute_data_to_json(clean["acute_data"]) if clean.get("acute_data") is not None else ""
+        ),
     )
     db.add(survey)
     db.flush()

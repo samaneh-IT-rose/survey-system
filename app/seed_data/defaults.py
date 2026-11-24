@@ -70,6 +70,13 @@ GROUP_CONTACT_OPTIONS: list[tuple[str, bool]] = TEL_CONTACT_OPTIONS
 # نسخهٔ 1.10.0 فقط مخصوص فرم فردی است؛ مهاجرت یک‌باره و idempotent
 GROUP_CONTACTS_REMOVE: tuple[str, ...] = ("تماس مجدد",)
 
+# ── فرم مورد حاد (حضوری): بدون سؤال امتیازدهی و بدون وضعیت تماس ──
+# ساختار این فرم عین فایل نمونهٔ RS-PS-14-01 است و از «مدیریت الگو»
+# مدیریت نمی‌شود؛ داده‌هایش در ستون surveys.acute_data ذخیره می‌شود.
+# در FORM_TEMPLATES فقط برای همگام‌سازی بی‌خطر ثبت می‌شود (فهرست خالی).
+ACUTE_QUESTIONS: list[str] = []
+ACUTE_CONTACT_OPTIONS: list[tuple[str, bool]] = []
+
 # نقشهٔ فرم‌ها برای حلقه‌های همگام‌سازی — کلید = form_key در forms_registry
 FORM_TEMPLATES: dict[str, dict] = {
     "tel": {
@@ -83,6 +90,10 @@ FORM_TEMPLATES: dict[str, dict] = {
     "group": {
         "questions": GROUP_QUESTIONS,
         "contacts": GROUP_CONTACT_OPTIONS,  # عین فرم تلفنی (نسخهٔ 1.10.0)
+    },
+    "acute": {
+        "questions": ACUTE_QUESTIONS,
+        "contacts": ACUTE_CONTACT_OPTIONS,
     },
     # فرم‌های بعدی اینجا اضافه می‌شوند.
 }

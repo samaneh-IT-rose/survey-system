@@ -63,7 +63,8 @@ def build_sheet_context(db: Session, survey: Survey, *, interactive: bool) -> di
         "interactive": interactive,
         "org_name": ORG_NAME,
         "form_title": form["title"] if form else form_title,
-        "form_code": FORM_CODE,
+        # کد فرم سربرگ — هر فرم کد فایل نمونهٔ خودش (پیش‌فرض: کد قدیمی سامانه)
+        "form_code": (form.get("form_code") if form else None) or FORM_CODE,
         "form_key": form_key,
         # برچسب بخش نقاط قوت — نام خدمت همان فرم (فرم تلفنی/گروهی)
         "strengths_label": (form.get("strengths_label") if form else None) or "نقاط قوت مشاوره تلفنی",

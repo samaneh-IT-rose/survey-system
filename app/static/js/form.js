@@ -51,6 +51,7 @@
   }
   function setDateStr(str, prefix) {
     if (!str) return;
+    prefix = prefix || "j"; // پیش‌فرض: تاریخ نظرسنجی
     var parts = window.S.toEnDigits(str).trim().split("/");
     if (parts.length !== 3) return;
     $(prefix + "y").value = parts[0];

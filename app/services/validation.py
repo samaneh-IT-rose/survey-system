@@ -15,6 +15,7 @@ from ..constants import RATING_LABELS, RATING_LABEL_TO_SCORE
 from ..database import SessionLocal
 from ..forms_registry import DEFAULT_FORM_KEY, FORM_KEYS, form_by_key
 from ..models import ContactOption, County, Province, Question
+from ..services.acute import validate_acute_data
 from ..services.form_template import contacts_for_form, questions_for_form
 from ..utils.jalali import gregorian_to_jalali, jalali_to_gregorian, parse_jalali_str
 from ..utils.national_code import normalize_national_code
@@ -126,19 +127,6 @@ def validate_survey_payload(db: SessionLocal, data: dict) -> tuple[dict, dict[st
             errors[key] = "این فیلد طولانی‌تر از حد مجاز است."
         clean[key] = val
 
-    # نقاط قوت و پیشنهاد بهبود (هرکدام دو خط)
-    for key in ("strengths", "strengths_extra", "improvement", "improvement_extra"):
-        val = str(data.get(key) or "").strip()
-        if len(val) > 500:
-            errors[key] = "این فیلد طولانی‌تر از حد مجاز است (حداکثر ۵۰۰ نویسه)."
-        clean[key] = val
-
-    # انتقادات و پیشنهادات — بخش مشترک همهٔ فرم‌ها (اختیاری، حداکثر ۲۰۰۰ نویسه)
-    criticism = str(data.get("criticism") or "").strip()
-    if len(criticism) > 2000:
-        errors["criticism"] = "بخش انتقادات و پیشنهادات حداکثر ۲۰۰۰ نویسه است."
-    clean["criticism"] = criticism
-
     # تاریخ دریافت خدمت: اختیاری؛ اگر وارد شد باید شمسی معتبر باشد
     raw_service_date = str(data.get("service_date") or "").strip()
     if raw_service_date:
@@ -153,6 +141,19 @@ def validate_survey_payload(db: SessionLocal, data: dict) -> tuple[dict, dict[st
             clean["service_date"] = f"{sy:04d}/{sm:02d}/{sdd:02d}"
     else:
         clean["service_date"] = ""
+
+    # ── فرم موردی (مورد حاد حضوری): بدون جدول امتیاز و بدون وضعیت تماس ──
+    # داده‌های اختصاصی در acute_data ذخیره می‌شود؛ ادامهٔ تابع برای
+    # فرم‌های رضایت‌سنجی است (نسخهٔ 1.11.0)
+    if form.get("kind") == "case":
+        acute_clean, acute_errors = validate_acute_data(data.get("acute_data") or {})
+        errors.update(acute_errors)
+        clean["acute_data"] = acute_clean
+        clean["contact_option_id"] = None
+        clean["contact_requires_answers"] = False
+        clean["answers"] = []
+        clean["active_questions"] = []
+        return clean, errors
 
     # ── وضعیت تماس — باید به همین فرم تعلق داشته باشد ──
     contact_id = data.get("contact_option_id")

@@ -86,7 +86,11 @@ def form_root(request: Request, user: User = Depends(page_require_perm(PERM_EDIT
 
 @router.get("/form/{form_key}", response_class=HTMLResponse)
 def form_page(form_key: str, request: Request, user: User = Depends(page_require_perm(PERM_EDIT)), db: Session = Depends(get_db)):
-    """صفحهٔ ثبت هر فرم — سؤال‌ها و وضعیت‌های تماس همان فرم."""
+    """صفحهٔ ثبت هر فرم — سؤال‌ها و وضعیت‌های تماس همان فرم.
+
+    فرم موردی (مثل «مورد حاد حضوری») ساختار رضایت‌سنجی ندارد و با
+    قالب اختصاصی form_acute.html رندر می‌شود (نسخهٔ 1.11.0).
+    """
     from ..forms_registry import form_by_key
     from ..models import ContactOption, Question
     from ..services.form_template import contacts_for_form, questions_for_form
@@ -100,6 +104,24 @@ def form_page(form_key: str, request: Request, user: User = Depends(page_require
 
     if not can_access_form(user, form["key"], db):
         raise HTTPException(403, detail="به این نوع فرم دسترسی ندارید.")
+
+    if form.get("kind") == "case":
+        from ..services.acute import ACUTE_REFERRAL_TYPES, ACUTE_RISK_TYPES, ACUTE_SEVERITY_LEVELS
+
+        return templates.TemplateResponse(
+            request,
+            "form_acute.html",
+            _ctx(
+                user,
+                page_title=form["title"],
+                form=form,
+                risk_types=ACUTE_RISK_TYPES,
+                referral_types=ACUTE_REFERRAL_TYPES,
+                severity_levels=ACUTE_SEVERITY_LEVELS,
+                years=_year_range(),
+                leap_years=[y for y in _year_range() if is_jalali_leap(y)],
+            ),
+        )
 
     questions = questions_for_form(db, form["key"])
     contacts = contacts_for_form(db, form["key"])
@@ -128,25 +150,25 @@ def records_page(request: Request, user: User = Depends(page_require_perm(PERM_V
 
 @router.get("/extract", response_class=HTMLResponse)
 def extract_page(request: Request, user: User = Depends(page_require_perm(PERM_VIEW)), db: Session = Depends(get_db)):
-    """استخراج آزاد داده از تمام فرم‌ها — انتخاب فرم و هر ستون دلخواه (نسخهٔ 1.7.0)."""
-    from ..services.extract import BASE_FIELDS
-    from ..services.form_template import questions_for_form
+    """استخراج آزاد داده از تمام فرم‌ها — انتخاب فرم و هر ستون دلخواه (نسخهٔ 1.7.0).
+
+    ساختار ستون‌ها از extract_schema می‌آید؛ فرم مورد حاد فیلدهای اختصاصی
+    خودش را با توکن «a:…» نشان می‌دهد (نسخهٔ 1.11.0).
+    """
+    from ..services.extract import extract_schema
     from ..services.scope import user_forms
 
+    schema = extract_schema(db, user)
     forms = user_forms(user, db)
-    # سؤال‌های هر فرم برای انتخاب ستون — فقط فرم‌های مجاز این کاربر
-    form_questions = {}
-    for f in forms:
-        qs = questions_for_form(db, f["key"])
-        form_questions[f["key"]] = [{"id": q.id, "text": q.text} for q in qs]
     return templates.TemplateResponse(
         request,
         "extract.html",
         _ctx(
             user,
             page_title="استخراج داده از فرم‌ها",
-            base_fields=[{"key": k, "label": l} for k, l in BASE_FIELDS],
-            form_questions=form_questions,
+            base_fields=schema["base_fields"],
+            form_questions={f["key"]: f["questions"] for f in schema["forms"]},
+            forms=forms,
         ),
     )
 
@@ -158,7 +180,13 @@ def dashboard_page(request: Request, user: User = Depends(page_require_perm(PERM
 
 @router.get("/template", response_class=HTMLResponse)
 def template_page(request: Request, user: User = Depends(page_admin)):
-    return templates.TemplateResponse(request, "template_admin.html", _ctx(user, page_title="مدیریت الگوی فرم"))
+    """مدیریت الگوی فرم — فقط فرم‌های رضایت‌سنجی (سؤال/وضعیت تماس دارند).
+
+    فرم‌های موردی (مثل مورد حاد حضوری) الگوی قابل‌ویرایش ندارند و در این
+    فهرست نمی‌آیند (نسخهٔ 1.11.0).
+    """
+    forms = [f for f in enabled_forms() if f.get("kind") != "case"]
+    return templates.TemplateResponse(request, "template_admin.html", _ctx(user, page_title="مدیریت الگوی فرم", forms=forms))
 
 
 @router.get("/form-access", response_class=HTMLResponse)
