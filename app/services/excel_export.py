@@ -42,6 +42,9 @@ def _fetch_filtered(db: Session, filters: dict, user=None) -> list[Survey]:
     from ..services.scope import apply_record_scope
 
     stmt = select(Survey).order_by(Survey.survey_date.desc(), Survey.id.desc())
+    # خروجی تک‌رکورد (نسخهٔ 1.12.0)
+    if filters.get("id"):
+        stmt = stmt.where(Survey.id == int(filters["id"]))
     # قیدهای دسترسی کاربر (فقط داده‌های خودش + فرم‌های مجاز)
     if user is not None:
         stmt = apply_record_scope(stmt, user, db)
@@ -80,6 +83,20 @@ def _fetch_filtered(db: Session, filters: dict, user=None) -> list[Survey]:
         gy, gm, gd = jalali_to_gregorian(*pt)
         stmt = stmt.where(Survey.survey_date <= dt.date(gy, gm, gd))
     return list(db.scalars(stmt))
+
+
+def build_record_excel(db: Session, survey_id: int, user=None) -> tuple[bytes, str]:
+    """خروجی اکسل یک رکورد مشخص — همان قالب خروجی کلی، فقط یک سطر (نسخهٔ 1.12.0).
+
+    ستون‌ها فقط بلوک فرمِ همان رکورد را نشان می‌دهند و محدودهٔ دسترسی کاربر هم رعایت می‌شود.
+    """
+    s = db.get(Survey, survey_id)
+    if s is None:
+        raise LookupError("record not found")
+    filters = {"id": survey_id, "form": s.form_key}
+    content, _ = build_excel(db, filters, user=user)
+    filename = f"survey-{survey_id}-{today_jalali_str().replace('/', '-')}.xlsx"
+    return content, filename
 
 
 def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:

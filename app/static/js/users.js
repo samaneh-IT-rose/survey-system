@@ -297,7 +297,9 @@
     impResult.hidden = true;
     impResultBody.innerHTML = "";
     impForm.reset();
-    document.getElementById("imp_fixed_row").hidden = true;
+    // پیش‌فرض: رمز یکسان rose1234 — فیلد رمز یکسان بسته به حالت نمایش داده شود
+    document.getElementById("imp_fixed_row").hidden =
+      document.getElementById("imp_pwmode").value !== "fixed";
     importModal.hidden = false;
   };
   document.getElementById("importCancel").onclick = function () {

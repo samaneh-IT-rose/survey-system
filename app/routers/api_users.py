@@ -29,6 +29,7 @@ from ..forms_registry import form_by_key
 from ..models import User
 from ..services.roles import role_default_perms, role_row, valid_role_keys
 from ..services.users_import import (
+    ROLE_AUTO,
     VALID_USERNAME_RE as _VALID_USERNAME,
     import_users_from_bytes,
     norm_digits as _norm_digits,
@@ -348,9 +349,9 @@ async def import_users_excel(
     request: Request,
     file: UploadFile = File(...),
     level: str = Form("user"),
-    role: str = Form("viewer"),
-    password_mode: str = Form("national_id"),
-    fixed_password: str = Form(""),
+    role: str = Form("auto"),
+    password_mode: str = Form("fixed"),
+    fixed_password: str = Form("rose1234"),
     allowed_forms: str = Form(""),
     admin: User = Depends(api_admin),
     db: Session = Depends(get_db),
@@ -358,7 +359,7 @@ async def import_users_excel(
     """ساخت گروهی کاربران از فایل اکسل — هر شیت یک گروه سازمانی (سمت = نام شیت)."""
     if level not in VALID_LEVELS:
         raise HTTPException(422, detail={"message": "سطح کاربری معتبر نیست."})
-    if role not in valid_role_keys(db):
+    if role != ROLE_AUTO and role not in valid_role_keys(db):
         raise HTTPException(422, detail={"message": "نقش معتبر نیست."})
     if password_mode == "fixed" and len(fixed_password.strip()) < 6:
         raise HTTPException(422, detail={"message": "رمز یکسان باید حداقل ۶ نویسه باشد."})

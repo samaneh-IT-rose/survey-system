@@ -24,7 +24,7 @@ from ..utils.security import (
     verify_password,
 )
 from ..auth import _load_user
-from .pages import _asset_url, _versioned_logo
+from .pages import _asset_url, _versioned_logo, _versioned_logo_icon
 
 from fastapi.templating import Jinja2Templates
 
@@ -45,6 +45,8 @@ def _auth_ctx(**extra):
         "app_title": APP_TITLE,
         "org_name": ORG_NAME,
         "logo_url": _versioned_logo(),
+        # لوگوی بدون متن برای بلوک برند صفحهٔ ورود/ثبت‌نام/تغییر رمز
+        "logo_icon_url": _versioned_logo_icon(),
         "today": today_jalali_str(),
         "prefix": APP_PREFIX,
         "app_version": APP_VERSION,

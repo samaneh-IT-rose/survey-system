@@ -302,6 +302,35 @@ def export_excel(
     )
 
 
+@router.get("/{survey_id}/excel")
+def export_record_excel(
+    survey_id: int,
+    request: Request,
+    user: User = Depends(api_require_perm(PERM_EXPORT)),
+    db: Session = Depends(get_db),
+):
+    """خروجی اکسل همین یک رکورد از «لیست عملیات» — دسترسی «خروجی اکسل» (نسخهٔ 1.12.0)."""
+    from fastapi import HTTPException as _HTTPException
+
+    from ..services.excel_export import build_record_excel
+    from ..services.scope import can_view_record
+
+    s = db.get(Survey, survey_id)
+    if s is None:
+        raise _HTTPException(status_code=404, detail={"message": "رکورد یافت نشد."})
+    if not can_view_record(user, s, db):
+        raise _HTTPException(status_code=403, detail={"message": "این رکورد در محدودهٔ دسترسی شما نیست."})
+
+    content, filename = build_record_excel(db, survey_id, user=user)
+    log_activity(db, request, user, "excel_export", f"خروجی اکسل رکورد {survey_id} ({filename})")
+
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/{survey_id}")
 def get_survey(survey_id: int, user: User = Depends(api_require_perm(PERM_VIEW)), db: Session = Depends(get_db)):
     s = db.get(Survey, survey_id)

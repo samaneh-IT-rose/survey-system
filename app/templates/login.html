@@ -13,12 +13,12 @@
          و نام کاربری، رمز عبور و دکمهٔ ورود داخل کادر تصویر قرار می‌گیرند -->
     <div class="loginframe">
       <div class="lf-inner">
+        <!-- برند سه‌خطی وسط‌چین (نسخهٔ 1.13.0): لوگوی بدون متن در یک خط،
+             «راه زندگی» در خط بعدی (همان اندازه و رنگ قبلی) و «سامانه نظرسنجی» زیر آن -->
         <div class="lf-brand">
-          <img src="{{ logo_url }}" alt="لوگو">
-          <div class="lf-brandname">
-            <div class="lf-org">{{ org_name }}</div>
-            <div class="lf-app">{{ app_title }}</div>
-          </div>
+          <img class="lf-logoimg" src="{{ logo_icon_url }}" alt="لوگو">
+          <div class="lf-org">{{ org_name }}</div>
+          <div class="lf-app">سامانه نظرسنجی</div>
         </div>
 
         {% if created %}
@@ -50,7 +50,7 @@
 
         <a class="lf-link" href="{{ prefix }}/signup">کاربر جدید هستید؟ ثبت‌نام کنید</a>
       </div>
-      <p class="lf-foot">نسخهٔ <bdi>{{ app_version }}</bdi> — <bdi>{{ today }}</bdi></p>
+      <p class="lf-foot"><bdi>{{ today }}</bdi></p>
     </div>
   </div>
 <script src="{{ asset('static/js/password-toggle.js') }}"></script>

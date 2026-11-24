@@ -39,6 +39,19 @@ def _versioned_logo() -> str:
     return url
 
 
+# لوگوی بدون متن («راه زندگی» در فایل اصلی حذف شده) — فقط برای صفحهٔ ورود/ثبت‌نام؛
+# سربرگ چاپ همان logo.png کامل را نشان می‌دهد تا با فایل نمونه یکی بماند.
+LOGO_ICON_URL = "/app/static/logo/logo-icon.png"
+
+
+def _versioned_logo_icon() -> str:
+    """نشانی لوگوی بدون متن برای صفحهٔ ورود — اگر فایل نبود، لوگوی کامل."""
+    f = BASE_DIR / "app" / "static" / "logo" / "logo-icon.png"
+    if not f.exists():
+        return _versioned_logo()
+    return _asset_url("static/logo/logo-icon.png")
+
+
 templates.env.globals["asset"] = _asset_url
 
 router = APIRouter(prefix=APP_PREFIX, tags=["pages"])

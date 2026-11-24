@@ -74,7 +74,7 @@
             padding: 14px 16px 16px;
         }
 
-        /* ===== سربرگ: کد فرم + تاریخ (راست)، عنوان (میانه)، لوگو (چپ) ===== */
+        /* ===== سربرگ عین نمونه: لوگو (راست)، عنوان (میانه)، کد فرم + تاریخ (چپ) ===== */
         .header-table {
             width: 100%;
             border-collapse: collapse;
@@ -84,7 +84,7 @@
             border: 1.3px solid var(--border-color);
             vertical-align: middle;
         }
-        .header-table .meta-cell { width: 172px; font-size: 15px; padding: 0; }
+        .header-table .meta-cell { width: 26%; font-size: 15px; padding: 0; }
         .header-table .meta-row { padding: 9px 11px; }
         .header-table .meta-row + .meta-row { border-top: 1.3px solid var(--border-color); }
         .header-table .title-cell {
@@ -94,7 +94,7 @@
             font-weight: bold;
             padding: 8px 10px;
         }
-        .header-table .logo-cell { text-align: center; width: 120px; padding: 8px 10px; }
+        .header-table .logo-cell { text-align: center; width: 18%; padding: 8px 10px; }
         .header-table .logo-cell img { max-height: 74px; max-width: 90px; object-fit: contain; }
 
         /* ===== بخش‌های داخل کادر ===== */
@@ -103,8 +103,8 @@
         .sec-title { font-weight: bold; font-size: 16.5px; margin: 2px 0 14px; }
         .sec-title .bullet { display: inline-block; width: 9px; height: 9px; background: #000; border-radius: 50%; margin-left: 7px; vertical-align: 1px; }
 
-        /* ردیف دو ستونهٔ اطلاعات فردی */
-        .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 38px; }
+        /* ردیف دو ستونهٔ اطلاعات فردی — عین نمونه: ستون راست کم‌عرض‌تر، فاصلهٔ میانه ۹٪ */
+        .two-col { display: grid; grid-template-columns: 43fr 48fr; gap: 2px 9%; }
         .fld { display: flex; align-items: flex-end; gap: 7px; margin-bottom: 12px; }
         .fld label { white-space: nowrap; font-size: 15px; }
         .fld .dline { flex: 1; }
@@ -117,17 +117,23 @@
             white-space: pre-wrap; word-break: break-word;
         }
 
-        /* ===== گروه‌های چک‌باکس — عین نمونه: متن، سپس کادر مربع در سمت چپ ===== */
+        /* ===== گروه‌های چک‌باکس — عین نمونه: مربع در ابتدای گزینه (راست) و متن سمت چپ آن؛
+           سه مسیر ثابت ۹٪ / ۴۱/۵٪ / ۶۸/۸٪ از راست تا مربع‌ها مثل PDF دقیقاً زیر هم بنشینند ===== */
         .group-label { font-weight: bold; font-size: 15.5px; margin: 6px 0 10px; }
         .group-label.plain { font-weight: normal; font-size: 14.5px; margin: 2px 0 6px; }
-        .ck-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 24px; margin-bottom: 6px; }
+        .ck-row { position: relative; min-height: 24px; margin-bottom: 7px; }
         .ck {
+            position: absolute; top: 0; right: 9%;
             display: flex; align-items: flex-end; justify-content: flex-start; gap: 8px;
             font-size: 14.5px; line-height: 1.45;
         }
-        .ck .ck-text { order: 1; }
-        .ck .dline { order: 2; flex: 1; min-height: 19px; }
-        .ck .cbox { order: 3; }
+        .ck-row .ck:nth-child(2) { right: 41.5%; }
+        .ck-row .ck:nth-child(3) { right: 68.8%; }
+        /* ردیف «سایر» — مربع در مسیر ستون خودش، نقطه‌چین تا انتهای سطر مثل نمونه */
+        .ck.wide { position: static; display: flex; padding-right: 9%; padding-left: 16.5%; min-height: 21px; }
+        .ck.mid-wide { position: static; display: flex; padding-right: 41.5%; padding-left: 18.6%; min-height: 21px; }
+        .ck .ck-text { flex: 0 0 auto; }
+        .ck .dline { flex: 1; min-height: 19px; }
         .cbox {
             display: inline-block; width: 14px; height: 14px; flex: 0 0 auto;
             border: 1.4px solid #1c1c1c; position: relative; background: #fff;
@@ -164,7 +170,9 @@
             .header-table .meta-cell { width: 128px; font-size: 12.5px; }
             .header-table .meta-row { padding: 6px 7px; }
             .two-col { grid-template-columns: 1fr; }
-            .ck-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
+            .ck-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; min-height: 0; }
+            .ck { position: static; }
+            .ck.wide, .ck.mid-wide { grid-column: 1 / -1; padding-right: 0; padding-left: 0; }
             .sec-title { font-size: 15px; }
             .fld label, .ck { font-size: 13.5px; }
             .sign-table td { height: 120px; font-size: 13.5px; }
@@ -190,7 +198,9 @@
             .fld label, .ck { font-size: 10pt; }
             .group-label { font-size: 10.5pt; }
             .group-label.plain { font-size: 10pt; }
-            .ck-row { gap: 4pt 16pt; }
+            .ck-row { min-height: 18pt; margin-bottom: 5pt; }
+            .ck.wide { padding-right: 9%; padding-left: 16.5%; }
+            .ck.mid-wide { padding-right: 41.5%; padding-left: 18.6%; }
             .cbox { width: 11pt; height: 11pt; border-width: 1.1pt; }
             .cbox.on::after { width: 4pt; height: 7.5pt; top: -0.5pt; right: 2.8pt; border-width: 1.5pt; }
             .dline { min-height: 15pt; line-height: 14pt; font-size: 10pt; border-bottom: 1.2pt dotted #333; }
@@ -230,16 +240,16 @@
     <div class="page">
       <div class="page-inner">
 
-        <!-- سربرگ: کد فرم + تاریخ (راست)، عنوان (میانه)، لوگو (چپ) — عین نمونه -->
+        <!-- سربرگ عین نمونه: لوگو (راست)، عنوان (میانه)، کد فرم + تاریخ (چپ) -->
         <table class="header-table">
             <tr>
+                <td class="logo-cell">
+                    <img src="/app/static/logo/logo.png" alt="راه زندگی">
+                </td>
+                <td class="title-cell">{{ form_title }}</td>
                 <td class="meta-cell">
                     <div class="meta-row">کد فرم : {{ form_code }}</div>
                     <div class="meta-row">تاریخ : {{ record.survey_date_jalali }}</div>
-                </td>
-                <td class="title-cell">{{ form_title }}</td>
-                <td class="logo-cell">
-                    <img src="/app/static/logo/logo.png" alt="راه زندگی">
                 </td>
             </tr>
         </table>
@@ -296,50 +306,50 @@
 
             <div class="group-label">نوع خطر:</div>
             <div class="ck-row">
-                <div class="ck"><span class="ck-text">افکار خودکشی یا آسیب به خود</span><span class="cbox{% if "افکار خودکشی یا آسیب به خود" in RT %} on{% endif %}"></span></div>
-                <div class="ck"><span class="ck-text">قصد یا اقدام به خودکشی</span><span class="cbox{% if "قصد یا اقدام به خودکشی" in RT %} on{% endif %}"></span></div>
-                <div class="ck"><span class="ck-text">آسیب به دیگران</span><span class="cbox{% if "آسیب به دیگران" in RT %} on{% endif %}"></span></div>
+                <div class="ck"><span class="cbox{% if "افکار خودکشی یا آسیب به خود" in RT %} on{% endif %}"></span><span class="ck-text">افکار خودکشی یا آسیب به خود</span></div>
+                <div class="ck"><span class="cbox{% if "قصد یا اقدام به خودکشی" in RT %} on{% endif %}"></span><span class="ck-text">قصد یا اقدام به خودکشی</span></div>
+                <div class="ck"><span class="cbox{% if "آسیب به دیگران" in RT %} on{% endif %}"></span><span class="ck-text">آسیب به دیگران</span></div>
             </div>
             <div class="ck-row">
-                <div class="ck"><span class="ck-text">کودک آزاری</span><span class="cbox{% if "کودک آزاری" in RT %} on{% endif %}"></span></div>
-                <div class="ck"><span class="ck-text">خشونت</span><span class="cbox{% if "خشونت" in RT %} on{% endif %}"></span></div>
-                <div class="ck"><span class="ck-text">بحران شدید</span><span class="cbox{% if "بحران شدید" in RT %} on{% endif %}"></span></div>
+                <div class="ck"><span class="cbox{% if "کودک آزاری" in RT %} on{% endif %}"></span><span class="ck-text">کودک آزاری</span></div>
+                <div class="ck"><span class="cbox{% if "خشونت" in RT %} on{% endif %}"></span><span class="ck-text">خشونت</span></div>
+                <div class="ck"><span class="cbox{% if "بحران شدید" in RT %} on{% endif %}"></span><span class="ck-text">بحران شدید</span></div>
             </div>
             <div class="ck-row" style="margin-bottom:4px">
-                <div class="ck" style="grid-column: 1 / -1">
-                    <span class="ck-text">سایر (توضیحات:</span>
-                    <div class="dline" style="max-width:420px">{{ A.risk_other or "" }}</div>
-                    <span class="ck-text">)</span>
+                <div class="ck wide">
                     <span class="cbox{% if "سایر" in RT %} on{% endif %}"></span>
+                    <span class="ck-text">سایر (توضیحات:</span>
+                    <div class="dline">{{ A.risk_other or "" }}</div>
+                    <span class="ck-text">)</span>
                 </div>
             </div>
 
             <div class="group-label">نوع ارجاع:</div>
             <div class="ck-row">
-                <div class="ck"><span class="ck-text">روانشناس</span><span class="cbox{% if "روانشناس" in RF %} on{% endif %}"></span></div>
-                <div class="ck"><span class="ck-text">روانپزشک</span><span class="cbox{% if "روانپزشک" in RF %} on{% endif %}"></span></div>
-                <div class="ck"><span class="ck-text">مددکاری</span><span class="cbox{% if "مددکاری" in RF %} on{% endif %}"></span></div>
+                <div class="ck"><span class="cbox{% if "روانشناس" in RF %} on{% endif %}"></span><span class="ck-text">روانشناس</span></div>
+                <div class="ck"><span class="cbox{% if "روانپزشک" in RF %} on{% endif %}"></span><span class="ck-text">روانپزشک</span></div>
+                <div class="ck"><span class="cbox{% if "مددکاری" in RF %} on{% endif %}"></span><span class="ck-text">مددکاری</span></div>
             </div>
             <div class="ck-row">
-                <div class="ck"><span class="ck-text">مرکز درمانی</span><span class="cbox{% if "مرکز درمانی" in RF %} on{% endif %}"></span></div>
-                <div class="ck"><span class="ck-text">اورژانس اجتماعی</span><span class="cbox{% if "اورژانس اجتماعی" in RF %} on{% endif %}"></span></div>
-                <div class="ck"><span class="ck-text">اورژانس</span><span class="cbox{% if "اورژانس" in RF %} on{% endif %}"></span></div>
+                <div class="ck"><span class="cbox{% if "مرکز درمانی" in RF %} on{% endif %}"></span><span class="ck-text">مرکز درمانی</span></div>
+                <div class="ck"><span class="cbox{% if "اورژانس اجتماعی" in RF %} on{% endif %}"></span><span class="ck-text">اورژانس اجتماعی</span></div>
+                <div class="ck"><span class="cbox{% if "اورژانس" in RF %} on{% endif %}"></span><span class="ck-text">اورژانس</span></div>
             </div>
             <div class="ck-row">
-                <div class="ck"><span class="ck-text">کلینیک رز استان</span><span class="cbox{% if "کلینیک رز استان" in RF %} on{% endif %}"></span></div>
-                <div class="ck" style="grid-column: 2 / -1">
-                    <span class="ck-text">سایر (توضیحات:</span>
-                    <div class="dline" style="max-width:300px">{{ A.referral_other or "" }}</div>
-                    <span class="ck-text">)</span>
+                <div class="ck"><span class="cbox{% if "کلینیک رز استان" in RF %} on{% endif %}"></span><span class="ck-text">کلینیک رز استان</span></div>
+                <div class="ck mid-wide">
                     <span class="cbox{% if "سایر" in RF %} on{% endif %}"></span>
+                    <span class="ck-text">سایر (توضیحات:</span>
+                    <div class="dline">{{ A.referral_other or "" }}</div>
+                    <span class="ck-text">)</span>
                 </div>
             </div>
 
             <div class="group-label">شدت و فوریت:</div>
             <div class="ck-row" style="margin-bottom:12px">
-                <div class="ck"><span class="ck-text">سطح ۱ (نیازمند پایش)</span><span class="cbox{% if A.severity == "سطح ۱ (نیازمند پایش)" %} on{% endif %}"></span></div>
-                <div class="ck"><span class="ck-text">سطح ۲ (متوسط)</span><span class="cbox{% if A.severity == "سطح ۲ (متوسط)" %} on{% endif %}"></span></div>
-                <div class="ck"><span class="ck-text">سطح ۳ (بالا)</span><span class="cbox{% if A.severity == "سطح ۳ (بالا)" %} on{% endif %}"></span></div>
+                <div class="ck"><span class="cbox{% if A.severity == "سطح ۱ (نیازمند پایش)" %} on{% endif %}"></span><span class="ck-text">سطح ۱ (نیازمند پایش)</span></div>
+                <div class="ck"><span class="cbox{% if A.severity == "سطح ۲ (متوسط)" %} on{% endif %}"></span><span class="ck-text">سطح ۲ (متوسط)</span></div>
+                <div class="ck"><span class="cbox{% if A.severity == "سطح ۳ (بالا)" %} on{% endif %}"></span><span class="ck-text">سطح ۳ (بالا)</span></div>
             </div>
 
             <div class="group-label">افکار یا رفتار خطرناک فعلی:</div>
@@ -380,8 +390,19 @@
                 <label>مرجع ارجاع شده:</label>
                 {{ dlines(A.referral_destination or "", 1) }}
             </div>
-            <div class="group-label" style="margin-top:2px">نتیجه تماس و پذیرش مقصد:</div>
-            <div class="open-lines">{{ dlines(A.contact_result or "", 5) }}</div>
+            {% set cr_parts = (A.contact_result or "").split("\n") %}
+            {% set cr_count = [5, cr_parts|length]|max %}
+            <div class="fld" style="margin-bottom:9px">
+                <label>نتیجه تماس و پذیرش مقصد:</label>
+                <div class="dline">{{ cr_parts[0] if cr_parts else "" }}</div>
+            </div>
+            {% if cr_count > 1 %}
+            <div class="open-lines" style="margin-top:-4px">
+                {% for i in range(1, cr_count) %}
+                <div class="dline">{{ cr_parts[i] if i < cr_parts|length else "" }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
         </div>
 
         <!-- امضای کارشناس نظارت حرفه‌ای — دو کادر بلند عین نمونه -->

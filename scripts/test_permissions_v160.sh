@@ -57,7 +57,8 @@ chk "مدیر وارد شد" "200" "$(curl -s -b "$CA" -o /dev/null -w '%{http_c
 
 # ---------- ۱) نقش‌های سفارشی ----------
 curl -s -b "$CA" "$B/api/roles" -o /tmp/v160_roles0.json
-chk "فهرست نقش‌ها = ۶ نقش سیستمی" "6" "$(J /tmp/v160_roles0.json 'print(len(d))')"
+# از نسخهٔ 1.13.0 سه نقش سازمانی (مسئول اجرایی/مدیر کلینیک/مشاور) هم سیستمی است
+chk "فهرست نقش‌ها = ۹ نقش سیستمی" "9" "$(J /tmp/v160_roles0.json 'print(len(d))')"
 curl -s -b "$CA" -X POST "$B/api/roles" -H 'Content-Type: application/json' \
   -d '{"name":"کارشناس تلفنی","description":"فقط فرم تلفنی","level":"user","permissions":["view","export"]}' \
   -o /tmp/v160_role.json

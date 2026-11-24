@@ -63,8 +63,19 @@ def _find_chromium_exe() -> Path | None:
 def _render_sync(url: str, session_cookie: str | None = None) -> bytes:
     from playwright.sync_api import sync_playwright
 
+    _launch_args = ["--no-sandbox", "--font-render-hinting=none"]
+
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=["--no-sandbox", "--font-render-hinting=none"])
+        try:
+            browser = p.chromium.launch(args=_launch_args)
+        except Exception:
+            # اگر مرورگرِ هم‌نسخهٔ Playwright در دسترس نبود، از هر Chromium
+            # موجود در پوشهٔ مرورگرها استفاده می‌شود (نسخهٔ 1.12.0)
+            exe = _find_chromium_exe()
+            if exe is None:
+                raise
+            logger.info("Falling back to chromium at %s", exe)
+            browser = p.chromium.launch(args=_launch_args, executable_path=str(exe))
         try:
             context = browser.new_context()
             if session_cookie:

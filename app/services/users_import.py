@@ -18,12 +18,22 @@ import re
 
 from sqlalchemy import select
 
-from ..constants import LAYER_DEPARTMENT, LAYER_PROVINCE
+from ..constants import (
+    LAYER_DEPARTMENT,
+    LAYER_PROVINCE,
+    ROLE_CLINIC_MANAGER,
+    ROLE_COUNSELOR,
+    ROLE_EXEC_MANAGER,
+    ROLE_OPERATOR,
+)
 from ..forms_registry import form_by_key
 from ..models import User
 from ..utils.security import hash_password
 
 VALID_USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.]{3,60}$")
+
+# حالت خودکار نقش — نقش هر شیت از نام خودش تشخیص داده می‌شود
+ROLE_AUTO = "auto"
 
 
 def layer_for_sheet(sheet_title: str) -> str:
@@ -35,6 +45,28 @@ def layer_for_sheet(sheet_title: str) -> str:
     """
     title = (sheet_title or "")
     return LAYER_DEPARTMENT if "کلینیک" in title else LAYER_PROVINCE
+
+
+def role_for_sheet(sheet_title: str) -> str:
+    """نقش خودکار بر اساس نام شیت — نسخهٔ 1.13.0.
+
+    سه گروه سازمانی:
+      - «مسئولین اجرایی» (هر شیتِ دارای «مسئول» و «اجرایی») → مسئول اجرایی
+      - «مدیران کلینیک» (هر شیتِ دارای «کلینیک») → مدیر کلینیک
+      - «مشاوران» (هر شیتِ دارای «مشاور») → مشاور
+    شیت ناشناخته → کارشناس نظرسنجی (رفتار پیشین).
+    ترتیب بررسی مهم است: «کلینیک» قبل از «مسئول» چک می‌شود تا شیت‌های ترکیبی درست شوند.
+    """
+    title = (sheet_title or "").strip()
+    if "کلینیک" in title:
+        return ROLE_CLINIC_MANAGER
+    if "مشاور" in title:
+        return ROLE_COUNSELOR
+    if "مسئول" in title and "اجرایی" in title:
+        return ROLE_EXEC_MANAGER
+    if "مسئول" in title:
+        return ROLE_EXEC_MANAGER
+    return ROLE_OPERATOR
 
 # ارقام فارسی/عربی → لاتین — برای کد ملی و شماره همراه فایل اکسل
 _FA_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -126,6 +158,11 @@ def import_users_from_bytes(
 ) -> dict:
     """ساخت گروهی کاربران از محتوای فایل اکسل — هر شیت یک گروه سازمانی.
 
+    نقش (role):
+      - "auto" (نسخهٔ 1.13.0): نقش هر شیت از نام خودش تشخیص داده می‌شود
+        (مسئولین اجرایی / مدیران کلینیک / مشاوران؛ ناشناخته → کارشناس نظرسنجی)
+      - هر کلید نقش دیگر: همهٔ ردیف‌ها همان نقش را می‌گیرند (رفتار پیشین)
+
     خروجی: created / skipped / total_rows — یا ValueError با پیام فارسی
     برای خطاهای فایل (خالی، خوانده‌نشدن، بدون ردیف قابل ورود).
     """
@@ -197,7 +234,7 @@ def import_users_from_bytes(
             user = User(
                 username=nid,
                 full_name=full_name,
-                role=role,
+                role=role_for_sheet(sheet.title) if role == ROLE_AUTO else role,
                 level=level,
                 permissions="",
                 allowed_forms=forms_csv,

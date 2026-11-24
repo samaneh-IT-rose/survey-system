@@ -569,8 +569,16 @@ html[data-mode="dark"] .permchip.perm-export { background: #052e16; color: #86ef
   display: flex; flex-direction: column; justify-content: center; gap: 9px;
   text-align: center;
 }
-.lf-brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 4px; }
-.lf-brand img { width: 42px; height: 42px; border-radius: 10px; object-fit: contain; background: #fff; }
+.lf-brand {
+  /* برند سه‌خطی وسط‌چین (نسخهٔ 1.13.0): لوگو در یک خط، «راه زندگی» و
+     «سامانه نظرسنجی» در دو خط بعدی — همه وسط‌چین داخل همان کادر */
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; margin-bottom: 4px; text-align: center;
+}
+.lf-brand img.lf-logoimg {
+  width: 46px; height: 50px; border-radius: 10px; object-fit: contain;
+  background: #fff; margin-bottom: 2px;
+}
 .lf-brandname { text-align: right; }
 .lf-org { font-weight: 800; font-size: 16px; color: var(--primary); line-height: 1.35; }
 .lf-app { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
@@ -599,13 +607,15 @@ html[data-mode="dark"] .lf-msg.ok { background: #12261a; color: #4ade80; border-
 @media (max-width: 380px) {
   .lf-fields input { font-size: 13px; padding: 9px 10px; }
   .lf-org { font-size: 14.5px; }
+  .lf-brand img.lf-logoimg { width: 40px; height: 44px; }
 }
 
 /* حالت فشردهٔ صفحهٔ ثبت‌نام (۴ فیلد) — جا شدن کامل داخل کادر، بدون افتادن روی سربرگ/مرز */
 .lf-inner.signup { top: 22.8%; bottom: 21.5%; gap: 7px; }
 .lf-inner.signup .lf-brand { margin-bottom: 0; }
-.lf-inner.signup .lf-brand img { width: 34px; height: 34px; border-radius: 8px; }
+.lf-inner.signup .lf-brand img.lf-logoimg { width: 38px; height: 42px; border-radius: 8px; margin-bottom: 0; }
 .lf-inner.signup .lf-org { font-size: 14.5px; }
+.lf-inner.signup .lf-app { font-size: 10.5px; }
 .lf-inner.signup .lf-fields { gap: 7px; }
 .lf-inner.signup .flabel { margin-bottom: 3px; font-size: 12px; }
 .lf-inner.signup input { padding: 8px 11px; font-size: 13.5px; border-radius: 9px; }

@@ -33,6 +33,7 @@
       out += '<a class="btn sm" title="چاپ" target="_blank" href="' + prefix + '/print/' + r.id + '">🖨 چاپ</a>';
       out += '<a class="btn sm" title="PDF" href="' + API('/surveys/' + r.id + '/pdf') + '">📄 PDF</a>';
     }
+    if (has("export")) out += '<a class="btn sm" title="خروجی اکسل این رکورد" href="' + API('/surveys/' + r.id + '/excel') + '">📊 اکسل</a>';
     if (has("delete")) out += '<button class="btn sm danger" title="حذف" data-del="' + r.id + '">🗑 حذف</button>';
     if (!out) return '<span class="muted">فقط مشاهده</span>';
     return out;

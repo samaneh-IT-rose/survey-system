@@ -27,7 +27,7 @@ CT_IND=$(curl -s -b "$CA" "$B/api/template/contact-options?form=individual" | py
 
 echo "== 1) متادیتای نقش‌ها و دسترسی‌ها =="
 curl -s -b "$CA" "$B/api/users/meta" -o /tmp/rbac_meta.json
-chk "تعداد نقش‌ها = ۶" "6" "$(J /tmp/rbac_meta.json "print(len(d['roles']))")"
+chk "تعداد نقش‌ها = ۹ (سه گروه سازمانی + شش نقش)" "9" "$(J /tmp/rbac_meta.json "print(len(d['roles']))")"
 chk "تعداد سطوح کاربری = ۲" "2" "$(J /tmp/rbac_meta.json "print(len(d['levels']))")"
 chk "تعداد سطوح دسترسی = ۶" "6" "$(J /tmp/rbac_meta.json "print(len(d['permissions']))")"
 
