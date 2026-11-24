@@ -14,7 +14,7 @@
 #     marker file data\rose1234.done) so passwords users pick
 #     later are never reset again.
 #   - the login page no longer shows the version number; check
-#     http://127.0.0.1:3010/app/healthz instead.
+#     http://127.0.0.1:3010/healthz instead.
 #  WHAT IS NEW IN v5 (vs v4):
 #   - step [7/7] seeds the official organization users from the
 #     bundled Excel (app\seed_data\users_seed.xlsx) AFTER the
@@ -292,7 +292,7 @@ if (-not $ok) {
     Write-Host "  NOW OPEN THE APP and press Ctrl+F5 on the login page:" -ForegroundColor Yellow
     Write-Host ("    http://127.0.0.1:" + $BACKEND + "/app/login") -ForegroundColor Yellow
     Write-Host "  The running version is shown by this URL (the login page no longer shows it):" -ForegroundColor Yellow
-    Write-Host ("    http://127.0.0.1:" + $BACKEND + "/app/healthz") -ForegroundColor Yellow
+    Write-Host ("    http://127.0.0.1:" + $BACKEND + "/healthz") -ForegroundColor Yellow
     Write-Host "  If you forgot a password, in PowerShell:" -ForegroundColor Gray
     Write-Host "    cd C:\survey-system" -ForegroundColor Gray
     Write-Host "    venv\Scripts\python scripts\reset_password.py --list" -ForegroundColor Gray
