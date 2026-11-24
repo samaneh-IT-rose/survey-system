@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..forms_registry import FORM_KEYS, matches_form
 from ..models import ContactOption, Question
-from ..seed_data.defaults import FORM_TEMPLATES
+from ..seed_data.defaults import FORM_TEMPLATES, GROUP_CONTACTS_REMOVE
 
 
 def questions_for_form(db: Session, key: str, *, active_only: bool = True) -> list[Question]:
@@ -94,6 +94,16 @@ def ensure_form_templates(db: Session) -> None:
                 c.display_order = order
                 c.requires_answers = requires
             db.flush()
+
+    # مهاجرت نسخهٔ 1.10.0: وضعیت‌های تماس فرم گروهی عین فرم تلفنی شد؛
+    # برچسب «group» از وضعیت‌های حذف‌شده (مثل «تماس مجدد» مخصوص فرم فردی)
+    # برداشته می‌شود تا در فرم گروهی دیگر نشان داده نشود — idempotent
+    for text in GROUP_CONTACTS_REMOVE:
+        for c in db.scalars(select(ContactOption).where(ContactOption.text == text)).all():
+            keys = [k.strip() for k in (c.form_keys or "").split(",") if k.strip()]
+            if "group" in keys:
+                c.form_keys = ",".join([k for k in keys if k != "group"])
+                db.flush()
 
     # بازمانده‌های بی‌برچسب با متن ناشناخته → غیرفعال (رفتار همگام‌سازی قبلی)
     known_texts: set[str] = set()

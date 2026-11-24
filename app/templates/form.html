@@ -139,7 +139,7 @@
     <div class="grid">
       {% if form.has_strengths %}
       <div class="field" id="f-strengths" style="grid-column: 1 / -1">
-        <label for="strengths">نقاط قوت مشاوره تلفنی</label>
+        <label for="strengths">{{ form.strengths_label or "نقاط قوت" }}</label>
         <input id="strengths" name="strengths" type="text" maxlength="500">
         <div class="err"></div>
       </div>

@@ -51,12 +51,20 @@ def sync_questions(db, key: str) -> None:
             print(f"  [{key}] = سؤال موجود مرتب شد: {text}")
         db.flush()
         kept_ids.add(q.id if q.id else -1)
-    # ردیف‌های همین فرم که دیگر در الگوی رسمی نیستند → غیرفعال (حذف نمی‌شوند)
+    # ردیف‌های همین فرم که دیگر در الگوی رسمی نیستند:
+    #  - اگر ردیف به فرم‌های دیگر هم برچسب خورده بود → فقط برچسب این فرم برداشته می‌شود
+    #    (غیرفعال‌کردنش ردیف مشترک را برای بقیهٔ فرم‌ها هم می‌کشت)
+    #  - در غیر این صورت (مخصوص همین فرم) → غیرفعال می‌شود (حذف نمی‌شود)
     for q in db.scalars(select(Question)).all():
         keys = [k.strip() for k in (q.form_keys or "").split(",") if k.strip()]
         if key in keys and q.id not in kept_ids and q.is_active:
-            q.is_active = False
-            print(f"  [{key}] - سؤال اضافه غیرفعال شد: {q.text}")
+            others = [k for k in keys if k != key]
+            if others:
+                q.form_keys = ",".join(others)
+                print(f"  [{key}] ~ سؤال مشترک از این فرم برداشته شد (برای فرم‌های دیگر می‌ماند): {q.text}")
+            else:
+                q.is_active = False
+                print(f"  [{key}] - سؤال اضافه غیرفعال شد: {q.text}")
     db.flush()
 
 
@@ -86,8 +94,15 @@ def sync_contacts(db, key: str) -> None:
     for c in db.scalars(select(ContactOption)).all():
         keys = [k.strip() for k in (c.form_keys or "").split(",") if k.strip()]
         if key in keys and c.id not in kept_ids and c.is_active:
-            c.is_active = False
-            print(f"  [{key}] - وضعیت تماس اضافه غیرفعال شد: {c.text}")
+            others = [k for k in keys if k != key]
+            if others:
+                # ردیف مشترک با فرم‌های دیگر — فقط برچسب این فرم برداشته می‌شود
+                # (مثلاً «تماس مجدد» که از نسخهٔ 1.10.0 فقط مخصوص فرم فردی است)
+                c.form_keys = ",".join(others)
+                print(f"  [{key}] ~ وضعیت تماس مشترک از این فرم برداشته شد (برای فرم‌های دیگر می‌ماند): {c.text}")
+            else:
+                c.is_active = False
+                print(f"  [{key}] - وضعیت تماس اضافه غیرفعال شد: {c.text}")
     db.flush()
 
 
