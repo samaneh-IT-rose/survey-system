@@ -47,6 +47,18 @@ ROLE_EXEC_MANAGER = "exec_manager"     # مسئول اجرایی — همهٔ ف
 ROLE_CLINIC_MANAGER = "clinic_manager" # مدیر کلینیک — همهٔ فرم‌ها، فقط استان خودش
 ROLE_COUNSELOR = "counselor"           # مشاور — ثبت فرم، فقط داده‌های خودش
 
+# گروه‌های استانی (نسخهٔ 1.14.0) — این دو نقش بخش‌های تحلیلی مرکزی
+# («انتقادات و پیشنهادات»، «استخراج داده» و «داشبورد») را نمی‌بینند؛
+# منوی آن‌ها فقط «فرم‌های نظرسنجی» و «آرشیو فرم‌ها» است. مدیر سامانه
+# همیشه مستثنا است و بقیهٔ نقش‌ها بدون تغییر می‌مانند.
+PROVINCE_GROUP_ROLES: tuple[str, ...] = (ROLE_EXEC_MANAGER, ROLE_CLINIC_MANAGER)
+
+# کلید بخش‌های تحلیلی مشمول محدودیت بالا — در base.html و گاردها استفاده می‌شود
+ANALYTICS_SECTIONS: tuple[str, ...] = ("criticisms", "extract", "dashboard")
+
+# پیام رد شدن از بخش‌های تحلیلی برای گروه‌های استانی
+SECTION_DENY_MESSAGE = "این بخش برای نقش شما فعال نیست."
+
 ROLE_LABELS: dict[str, str] = {
     ROLE_ADMIN: "مدیر",
     ROLE_OPERATOR: "کارشناس نظرسنجی",

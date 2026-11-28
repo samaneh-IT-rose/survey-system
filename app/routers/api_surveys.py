@@ -206,7 +206,20 @@ def list_surveys(
     if counselor:
         stmt = stmt.where(Survey.counselor == counselor.strip())
     if service_type:
-        stmt = stmt.where(Survey.service_type == service_type.strip())
+        # نسخهٔ 1.15.0 — «نوع خدمت» کشویی ثابت (تلفنی/فردی/گروهی/حاد):
+        # هم فرم همان خدمت و هم رکوردهایی که واژهٔ خدمت در فیلد متنی‌شان است.
+        from ..forms_registry import SERVICE_TYPE_FORM_MAP
+
+        st = service_type.strip()
+        if st in SERVICE_TYPE_FORM_MAP:
+            stmt = stmt.where(
+                or_(
+                    Survey.form_key.in_(SERVICE_TYPE_FORM_MAP[st]),
+                    Survey.service_type.ilike(f"%{st}%"),
+                )
+            )
+        else:
+            stmt = stmt.where(Survey.service_type.ilike(f"%{st}%"))
 
     pf = parse_jalali_str(date_from or "")
     if pf:

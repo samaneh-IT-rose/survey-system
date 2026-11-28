@@ -6,7 +6,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import page_admin, page_require_perm
+from ..auth import page_admin, page_require_perm, page_require_section
 from ..config import APP_PREFIX, APP_TITLE, BASE_DIR, LOGO_URL, ORG_NAME
 from ..constants import PERM_EDIT, PERM_PRINT, PERM_VIEW
 from ..database import get_db
@@ -77,9 +77,13 @@ def _ctx(user: User | None = None, db: Session | None = None, **extra):
         "prefix": APP_PREFIX,
         "asset": _asset_url,
         "user": user,
-        # منوی «فرم‌های نظرسنجی» — فقط فرم‌هایی که این کاربر اجازهٔ دیدنشان را دارد
+        # منوی «فرم‌ها» — فقط فرم‌هایی که این کاربر اجازهٔ دیدنشان را دارد
         "forms": visible_forms,
     }
+    # منوی «فرم‌ها» با دو بخش (نسخهٔ 1.15.0): فرم با واژهٔ «حاد» در عنوان
+    # → بخش «پیگیری»؛ بقیه → بخش «نظرسنجی».
+    ctx["survey_forms"] = [f for f in visible_forms if "حاد" not in (f.get("title") or "")]
+    ctx["followup_forms"] = [f for f in visible_forms if "حاد" in (f.get("title") or "")]
     ctx.update(extra)
     return ctx
 
@@ -119,7 +123,8 @@ def form_page(form_key: str, request: Request, user: User = Depends(page_require
         raise HTTPException(403, detail="به این نوع فرم دسترسی ندارید.")
 
     if form.get("kind") == "case":
-        from ..services.acute import ACUTE_REFERRAL_TYPES, ACUTE_RISK_TYPES, ACUTE_SEVERITY_LEVELS
+        from ..services.acute import acute_options_for
+        from ..services.form_texts import acute_labels, effective_form
 
         return templates.TemplateResponse(
             request,
@@ -127,14 +132,21 @@ def form_page(form_key: str, request: Request, user: User = Depends(page_require
             _ctx(
                 user,
                 page_title=form["title"],
-                form=form,
-                risk_types=ACUTE_RISK_TYPES,
-                referral_types=ACUTE_REFERRAL_TYPES,
-                severity_levels=ACUTE_SEVERITY_LEVELS,
+                # برچسب‌های قابل ویرایش فرم (مدیریت الگو) در دیکشنری فرم ادغام می‌شود — 1.15.0
+                form=effective_form(db, form),
+                # فهرست‌ها از جدول (قابل ویرایش از مدیریت الگو) — نسخهٔ 1.14.0
+                risk_types=acute_options_for(db, "risk"),
+                referral_types=acute_options_for(db, "referral"),
+                # نسخهٔ 1.15.0: سطوح شدت و فوریت هم از جدول می‌آید
+                severity_levels=acute_options_for(db, "severity"),
+                # برچسب فیلدهای متنی فرم حاد — از مدیریت الگو (1.15.0)
+                acute_labels=acute_labels(db),
                 years=_year_range(),
                 leap_years=[y for y in _year_range() if is_jalali_leap(y)],
             ),
         )
+
+    from ..services.form_texts import effective_form
 
     questions = questions_for_form(db, form["key"])
     contacts = contacts_for_form(db, form["key"])
@@ -144,7 +156,8 @@ def form_page(form_key: str, request: Request, user: User = Depends(page_require
         _ctx(
             user,
             page_title=form["title"],
-            form=form,
+            # برچسب‌های قابل ویرایش فرم (مدیریت الگو) در دیکشنری فرم ادغام می‌شود — 1.15.0
+            form=effective_form(db, form),
             questions=[{"id": q.id, "text": q.text} for q in questions],
             contact_options=[
                 {"id": c.id, "text": c.text, "requires_answers": c.requires_answers}
@@ -162,11 +175,16 @@ def records_page(request: Request, user: User = Depends(page_require_perm(PERM_V
 
 
 @router.get("/extract", response_class=HTMLResponse)
-def extract_page(request: Request, user: User = Depends(page_require_perm(PERM_VIEW)), db: Session = Depends(get_db)):
+def extract_page(
+    request: Request,
+    user: User = Depends(page_require_section("extract")),
+    db: Session = Depends(get_db),
+):
     """استخراج آزاد داده از تمام فرم‌ها — انتخاب فرم و هر ستون دلخواه (نسخهٔ 1.7.0).
 
     ساختار ستون‌ها از extract_schema می‌آید؛ فرم مورد حاد فیلدهای اختصاصی
     خودش را با توکن «a:…» نشان می‌دهد (نسخهٔ 1.11.0).
+    گروه‌های استانی (مسئول اجرایی/مدیر کلینیک) به این بخش راه ندارند (1.14.0).
     """
     from ..services.extract import extract_schema
     from ..services.scope import user_forms
@@ -187,18 +205,20 @@ def extract_page(request: Request, user: User = Depends(page_require_perm(PERM_V
 
 
 @router.get("/dashboard", response_class=HTMLResponse)
-def dashboard_page(request: Request, user: User = Depends(page_require_perm(PERM_VIEW))):
+def dashboard_page(request: Request, user: User = Depends(page_require_section("dashboard"))):
+    """داشبورد آماری — گروه‌های استانی راه ندارند (نسخهٔ 1.14.0)."""
     return templates.TemplateResponse(request, "dashboard.html", _ctx(user, page_title="داشبورد آماری"))
 
 
 @router.get("/template", response_class=HTMLResponse)
 def template_page(request: Request, user: User = Depends(page_admin)):
-    """مدیریت الگوی فرم — فقط فرم‌های رضایت‌سنجی (سؤال/وضعیت تماس دارند).
+    """مدیریت الگوی فرم — همهٔ فرم‌ها (نسخهٔ 1.14.0).
 
-    فرم‌های موردی (مثل مورد حاد حضوری) الگوی قابل‌ویرایش ندارند و در این
-    فهرست نمی‌آیند (نسخهٔ 1.11.0).
+    فرم‌های رضایت‌سنجی: سؤال‌ها و وضعیت‌های تماس. فرم موردی (مورد حاد
+    حضوری): فهرست «نوع خطر» و «نوع ارجاع» — همه از همین صفحه قابل
+    ویرایش/افزودن/حذف‌اند.
     """
-    forms = [f for f in enabled_forms() if f.get("kind") != "case"]
+    forms = enabled_forms()
     return templates.TemplateResponse(request, "template_admin.html", _ctx(user, page_title="مدیریت الگوی فرم", forms=forms))
 
 
@@ -209,8 +229,11 @@ def form_access_page(request: Request, user: User = Depends(page_admin)):
 
 
 @router.get("/criticisms", response_class=HTMLResponse)
-def criticisms_page(request: Request, user: User = Depends(page_require_perm(PERM_VIEW))):
-    """انتقادات و پیشنهادات ثبت‌شده در همهٔ فرم‌ها (نسخهٔ 1.9.0)."""
+def criticisms_page(request: Request, user: User = Depends(page_require_section("criticisms"))):
+    """انتقادات و پیشنهادات ثبت‌شده در همهٔ فرم‌ها (نسخهٔ 1.9.0).
+
+    گروه‌های استانی (مسئول اجرایی/مدیر کلینیک) به این بخش راه ندارند (1.14.0).
+    """
     return templates.TemplateResponse(request, "criticisms.html", _ctx(user, page_title="انتقادات و پیشنهادات"))
 
 

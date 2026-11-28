@@ -1,9 +1,16 @@
-/* مدیریت الگوی فرم: سؤال‌ها و وضعیت‌های تماس */
+/* مدیریت الگوی فرم: سؤال‌ها، وضعیت‌های تماس و فهرست‌های فرم مورد حاد */
 (function () {
   var API = window.S.api;
   var $ = function (id) { return document.getElementById(id); };
   /* فرم فعلی — الگو به تفکیک فرم مدیریت می‌شود */
   var currentForm = (window.__FORM_KEY__ || "tel");
+  var currentKind = "survey";
+
+  function formMeta(key) {
+    var forms = window.__FORMS__ || [];
+    for (var i = 0; i < forms.length; i++) if (forms[i].key === key) return forms[i];
+    return null;
+  }
 
   function miniBtns(kind, item) {
     return '<div class="mini">' +
@@ -12,6 +19,7 @@
       '<button class="iconbtn" data-edit="' + kind + ':' + item.id + '" title="ویرایش متن">✏</button>' +
       '<button class="iconbtn" data-toggle="' + kind + ':' + item.id + '" title="' +
       (item.is_active ? "غیرفعال‌سازی" : "فعال‌سازی") + '">' + (item.is_active ? "◉" : "○") + '</button>' +
+      '<button class="iconbtn danger" data-del="' + kind + ':' + item.id + '" title="حذف کامل">🗑</button>' +
       '</div>';
   }
 
@@ -43,6 +51,7 @@
   }
 
   async function reload() {
+    if (currentKind === "case") return reloadAcute();
     var qs = await window.S.fetchJSON(API("/template/questions?form=" + encodeURIComponent(currentForm)));
     var cs = await window.S.fetchJSON(API("/template/contact-options?form=" + encodeURIComponent(currentForm)));
     renderQuestions(qs);
@@ -51,7 +60,64 @@
 
   function setForm(key) {
     currentForm = key;
+    var meta = formMeta(key);
+    currentKind = (meta && meta.kind === "case") ? "case" : "survey";
+    // نمایش کارت مناسب هر نوع فرم — همهٔ فرم‌ها از همین صفحه مدیریت می‌شوند
+    var isCase = currentKind === "case";
+    $("surveyCards").hidden = isCase;
+    $("contactsCard").hidden = isCase;
+    $("acuteCards").hidden = !isCase;
     reload();
+    reloadTexts();
+  }
+
+  function renderAcuteList(kind, rows) {
+    var box = $(kind === "risk" ? "riskList" : (kind === "referral" ? "refList" : "sevList"));
+    if (!rows.length) { box.innerHTML = '<span class="muted">گزینه‌ای ثبت نشده است.</span>'; return; }
+    box.innerHTML = rows.map(function (o) {
+      return '<div class="tmrow' + (o.is_active ? "" : " inactive") + '" data-kind="' + kind + '" data-id="' + o.id + '">' +
+        '<span class="txt">' + o.text + '</span>' +
+        miniBtns(kind, o) +
+        '</div>';
+    }).join("");
+  }
+
+  async function reloadAcute() {
+    var rs = await window.S.fetchJSON(API("/template/acute-options?kind=risk"));
+    var fs = await window.S.fetchJSON(API("/template/acute-options?kind=referral"));
+    var sv = await window.S.fetchJSON(API("/template/acute-options?kind=severity"));
+    renderAcuteList("risk", rs);
+    renderAcuteList("referral", fs);
+    renderAcuteList("severity", sv);
+  }
+
+  // ---------- کارت متون و برچسب‌های فرم (نسخهٔ 1.15.0) ----------
+  async function reloadTexts() {
+    var rows = await window.S.fetchJSON(API("/template/form-texts?form=" + encodeURIComponent(currentForm)));
+    var box = $("textsList");
+    box.innerHTML = rows.map(function (t) {
+      return '<div class="field"><label>' + t.label + '</label>' +
+        '<input type="text" data-textname="' + t.name + '" value="' +
+        String(t.value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;") + '"></div>';
+    }).join("");
+  }
+
+  async function saveTexts() {
+    var values = {};
+    document.querySelectorAll('#textsList input[data-textname]').forEach(function (inp) {
+      values[inp.getAttribute("data-textname")] = inp.value.trim();
+    });
+    try {
+      var res = await window.S.fetchJSON(API("/template/form-texts"), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ form: currentForm, values: values })
+      });
+      window.S.toast(res.message || "متون فرم ذخیره شد.", "ok");
+      reloadTexts();
+    } catch (e) {
+      window.S.toast((e && e.message) ? e.message : "ذخیرهٔ متون ناموفق بود.", "err");
+    }
   }
 
   function parseToken(token) {
@@ -61,6 +127,15 @@
 
   async function move(token, direction) {
     var t = parseToken(token);
+    if (currentKind === "case") {
+      await window.S.fetchJSON(API("/template/acute-options/" + t.id + "/move"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ direction: direction })
+      });
+      reload();
+      return;
+    }
     var path = t.kind === "q" ? "/template/questions/" + t.id + "/move" : "/template/contact-options/" + t.id + "/move";
     await window.S.fetchJSON(API(path), {
       method: "POST",
@@ -72,14 +147,17 @@
 
   async function editText(token) {
     var t = parseToken(token);
-    var row = document.querySelector('.tmrow[data-kind="' + (t.kind === "q" ? "q" : "c") + '"][data-id="' + t.id + '"] .txt');
+    var kindLabel = (currentKind === "case") ? t.kind : (t.kind === "q" ? "q" : "c");
+    var row = document.querySelector('.tmrow[data-kind="' + kindLabel + '"][data-id="' + t.id + '"] .txt');
     if (!row) return;
     var current = row.childNodes[0].textContent.trim();
     var val = window.prompt("متن جدید را وارد کنید (پاسخ‌های قبلی از متن مستقل می‌مانند):", current);
     if (val === null) return;
     val = val.trim();
     if (val.length < 2) { window.S.toast("متن باید حداقل ۲ نویسه باشد.", "err"); return; }
-    var path = t.kind === "q" ? "/template/questions/" + t.id : "/template/contact-options/" + t.id;
+    var path;
+    if (currentKind === "case") path = "/template/acute-options/" + t.id;
+    else path = t.kind === "q" ? "/template/questions/" + t.id : "/template/contact-options/" + t.id;
     await window.S.fetchJSON(API(path), {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -91,15 +169,34 @@
 
   async function toggleActive(token) {
     var t = parseToken(token);
-    var rowEl = document.querySelector('.tmrow[data-kind="' + (t.kind === "q" ? "q" : "c") + '"][data-id="' + t.id + '"]');
+    var kindLabel = (currentKind === "case") ? t.kind : (t.kind === "q" ? "q" : "c");
+    var rowEl = document.querySelector('.tmrow[data-kind="' + kindLabel + '"][data-id="' + t.id + '"]');
     var nowInactive = rowEl && rowEl.classList.contains("inactive");
-    var path = t.kind === "q" ? "/template/questions/" + t.id : "/template/contact-options/" + t.id;
+    var path;
+    if (currentKind === "case") path = "/template/acute-options/" + t.id;
+    else path = t.kind === "q" ? "/template/questions/" + t.id : "/template/contact-options/" + t.id;
     await window.S.fetchJSON(API(path), {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ is_active: !!nowInactive })
     });
     reload();
+  }
+
+  // حذف کامل — نسخهٔ 1.15.0 (با تأیید؛ اگر پاسخ ثبت‌شده دارد سرور اجازه نمی‌دهد)
+  async function deleteItem(token) {
+    var t = parseToken(token);
+    if (!window.confirm("این مورد برای همیشه حذف شود؟\n\nاگر در رکوردهای ثبت‌شده استفاده شده باشد، سرور حذف را رد می‌کند و می‌توانید فقط غیرفعالش کنید.")) return;
+    var path;
+    if (currentKind === "case") path = "/template/acute-options/" + t.id;
+    else path = t.kind === "q" ? "/template/questions/" + t.id : "/template/contact-options/" + t.id;
+    try {
+      var res = await window.S.fetchJSON(API(path), { method: "DELETE" });
+      window.S.toast(res.message || "حذف شد.", "ok");
+      reload();
+    } catch (e) {
+      window.S.toast((e && e.message) ? e.message : "حذف ناموفق بود.", "err");
+    }
   }
 
   async function setRequires(id, value) {
@@ -118,6 +215,7 @@
     if ((el = ev.target.closest("[data-down]"))) return move(el.getAttribute("data-down"), "down");
     if ((el = ev.target.closest("[data-edit]"))) return editText(el.getAttribute("data-edit"));
     if ((el = ev.target.closest("[data-toggle]"))) return toggleActive(el.getAttribute("data-toggle"));
+    if ((el = ev.target.closest("[data-del]"))) return deleteItem(el.getAttribute("data-del"));
   });
 
   document.addEventListener("change", function (ev) {
@@ -192,6 +290,27 @@
       window.S.toast("وضعیت تماس جدید افزوده شد.", "ok");
       reload();
     });
+    // ---------- گزینه‌های فرم مورد حاد (نوع خطر / نوع ارجاع) ----------
+    async function addAcute(kind, inputId) {
+      var text = $(inputId).value.trim();
+      if (text.length < 2) { window.S.toast("متن گزینه را وارد کنید.", "err"); return; }
+      try {
+        await window.S.fetchJSON(API("/template/acute-options"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: kind, text: text })
+        });
+        $(inputId).value = "";
+        window.S.toast("گزینهٔ جدید افزوده شد.", "ok");
+        reload();
+      } catch (e) {
+        window.S.toast((e && e.message) ? e.message : "افزودن ناموفق بود.", "err");
+      }
+    }
+    $("addRiskBtn").addEventListener("click", function () { addAcute("risk", "newRisk"); });
+    $("addRefBtn").addEventListener("click", function () { addAcute("referral", "newRef"); });
+    $("addSevBtn").addEventListener("click", function () { addAcute("severity", "newSev"); });
+    $("saveTextsBtn").addEventListener("click", function () { saveTexts(); });
     // ---------- انتخاب فرم ----------
     var sel = $("formSelect");
     if (sel) {
@@ -200,5 +319,6 @@
     }
 
     reload();
+    reloadTexts();
   });
 })();

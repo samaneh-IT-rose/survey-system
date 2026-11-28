@@ -56,6 +56,14 @@ async def lifespan(app: FastAPI):
 
         ensure_form_access_rules(_db)
         ensure_form_templates(_db)
+        # گزینه‌های فرم مورد حاد در جدول (قابل ویرایش از مدیریت الگو — 1.14.0)
+        from .services.acute import ensure_acute_options
+
+        ensure_acute_options(_db)
+        # متون و برچسب‌های قابل ویرایش هر فرم (مدیریت الگو — 1.15.0)
+        from .services.form_texts import ensure_form_texts
+
+        ensure_form_texts(_db)
         # نقش‌های سیستمی + سازگاری نقش‌های سفارشی (نسخهٔ 1.6.0)
         from .services.roles import ensure_roles
 

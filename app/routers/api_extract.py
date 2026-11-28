@@ -10,14 +10,19 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
-from ..auth import api_require_perm
+from ..auth import api_require_perm, api_require_section
 from ..constants import PERM_EXPORT, PERM_VIEW
 from ..database import get_db
 from ..models import User
 from ..services.extract import build_extract, build_extract_excel, extract_schema
 from ..utils.activity import log_activity
 
-router = APIRouter(prefix="/api/extract", tags=["extract"])
+router = APIRouter(
+    prefix="/api/extract",
+    tags=["extract"],
+    # گروه‌های استانی (مسئول اجرایی/مدیر کلینیک) راه ندارند — نسخهٔ 1.14.0
+    dependencies=[Depends(api_require_section("extract"))],
+)
 
 
 def _flatten(raw: list[str] | None) -> list[str]:

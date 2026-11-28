@@ -339,6 +339,32 @@ def update_user(user_id: int, payload: dict, admin: User = Depends(api_admin), d
     return {"message": "تغییرات کاربر ذخیره شد.", "record": serialize_user(user)}
 
 
+@router.delete("/{user_id}")
+def delete_user(user_id: int, admin: User = Depends(api_admin), db: Session = Depends(get_db)):
+    """حذف کامل کاربر — نسخهٔ 1.15.0 (به‌علاوهٔ فعال/غیرفعال قبلی).
+
+    محافظت‌ها:
+    - مدیر نمی‌تواند خودش را حذف کند؛
+    - آخرین مدیر سامانهٔ فعال قابل حذف نیست؛
+    - رکوردهای نظرسنجیِ ثبت‌شده توسط کاربر دست‌نخورده می‌مانند (created_by
+      ستون ساده است و حذف کاربر به رکوردها کاری ندارد؛ رکوردهای قدیمی برای
+      دیگران همچنان قابل مشاهده‌اند).
+    """
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, detail={"message": "کاربر یافت نشد."})
+    if user.id == admin.id:
+        raise HTTPException(422, detail={"message": "نمی‌توانید حساب خودتان را حذف کنید."})
+    if user.is_admin_level and user.is_active and _count_active_admins(db, exclude_id=user.id) == 0:
+        raise HTTPException(422, detail={"message": "آخرین مدیر سامانهٔ فعال قابل حذف نیست — اول یک مدیر دیگر بسازید."})
+    username = user.username
+    full_name = user.full_name
+    db.delete(user)
+    db.commit()
+    log_activity(db, None, admin, "user_delete", f"حذف کاربر {username} ({full_name})")
+    return {"message": f"کاربر «{username}» حذف شد."}
+
+
 # ---------- ورود گروهی کاربران از فایل اکسل (نسخهٔ 1.7.0) ----------
 # منطق کامل در app/services/users_import.py — این endpoint فقط اعتبارسنجی
 # ورودی‌های مدیر، خواندن فایل و ثبت لاگ را انجام می‌دهد.

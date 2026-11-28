@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from ..auth import api_require_perm
+from ..auth import api_require_perm, api_require_section
 from ..constants import PERM_EXPORT, PERM_VIEW
 from ..database import get_db
 from ..forms_registry import form_short_title
@@ -23,7 +23,12 @@ from ..services.scope import apply_record_scope
 from ..utils.activity import log_activity
 from ..utils.jalali import gdate_to_jalali_str, jalali_to_gregorian, parse_jalali_str
 
-router = APIRouter(prefix="/api/criticisms", tags=["criticisms"])
+router = APIRouter(
+    prefix="/api/criticisms",
+    tags=["criticisms"],
+    # گروه‌های استانی (مسئول اجرایی/مدیر کلینیک) راه ندارند — نسخهٔ 1.14.0
+    dependencies=[Depends(api_require_section("criticisms"))],
+)
 
 
 def _apply_filters(stmt: select, args: dict):

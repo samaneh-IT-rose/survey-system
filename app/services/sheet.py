@@ -56,7 +56,7 @@ def build_sheet_context(db: Session, survey: Survey, *, interactive: bool) -> di
             for q in active_questions
         ]
 
-    return {
+    ctx = {
         "record": record,
         "questions": sheet_questions,
         "contact_options": [{"id": c.id, "text": c.text} for c in contacts],
@@ -70,3 +70,25 @@ def build_sheet_context(db: Session, survey: Survey, *, interactive: bool) -> di
         "strengths_label": (form.get("strengths_label") if form else None) or "نقاط قوت مشاوره تلفنی",
         "today": today_jalali_str(),
     }
+    # متون قابل ویرایش نسخهٔ چاپ — از «مدیریت الگو» (نسخهٔ 1.15.0):
+    # برچسب نام/امضای مسئول اجرایی و برچسب انتقادات و پیشنهادات
+    from .form_texts import get_form_texts
+
+    texts = get_form_texts(db, form_key)
+    ctx["supervisor_name_label"] = texts.get("supervisor_name_label", "نام و نام خانوادگی مسئول اجرایی")
+    ctx["supervisor_signature_label"] = texts.get("supervisor_signature_label", "امضای مسئول اجرایی")
+    ctx["criticism_label"] = texts.get("criticism_label", "انتقادات و پیشنهادات")
+    # فرم مورد حاد — فهرست گزینه‌ها از جدول (قابل ویرایش از مدیریت الگو؛ 1.14.0)
+    # برای نمای چاپ/PDF هم لازم است تا گزینه‌های فعلی دقیقاً روی برگه بیاید
+    if form_key == "acute":
+        from ..services.acute import acute_options_for
+
+        ctx["risk_types"] = acute_options_for(db, "risk")
+        ctx["referral_types"] = acute_options_for(db, "referral")
+        # نسخهٔ 1.15.0: سطوح شدت و فوریت هم از جدول می‌آید
+        ctx["severity_levels"] = acute_options_for(db, "severity")
+        # برچسب فیلدهای متنی فرم حاد — از مدیریت الگو (1.15.0)
+        from .form_texts import acute_labels
+
+        ctx["acute_labels"] = acute_labels(db)
+    return ctx

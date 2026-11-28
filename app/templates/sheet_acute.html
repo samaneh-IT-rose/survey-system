@@ -284,7 +284,7 @@
                 </div>
             </div>
             <div class="fld" style="margin-bottom:9px">
-                <label>نشانی:</label>
+                <label>{{ acute_labels["address_label"] }}:</label>
                 {{ dlines(addr_parts[0] if addr_parts else "", 1) }}
             </div>
             {% if addr_parts|length > 1 %}
@@ -305,16 +305,14 @@
             <div class="sec-title"><span class="bullet"></span>ارزیابی اولیه</div>
 
             <div class="group-label">نوع خطر:</div>
+            {# گزینه‌ها از مدیریت الگو (جدول) — نسخهٔ 1.14.0 #}
+            {% for trio in (risk_types or []) | batch(3) %}
             <div class="ck-row">
-                <div class="ck"><span class="cbox{% if "افکار خودکشی یا آسیب به خود" in RT %} on{% endif %}"></span><span class="ck-text">افکار خودکشی یا آسیب به خود</span></div>
-                <div class="ck"><span class="cbox{% if "قصد یا اقدام به خودکشی" in RT %} on{% endif %}"></span><span class="ck-text">قصد یا اقدام به خودکشی</span></div>
-                <div class="ck"><span class="cbox{% if "آسیب به دیگران" in RT %} on{% endif %}"></span><span class="ck-text">آسیب به دیگران</span></div>
+                {% for t in trio %}
+                <div class="ck"><span class="cbox{% if t in RT %} on{% endif %}"></span><span class="ck-text">{{ t }}</span></div>
+                {% endfor %}
             </div>
-            <div class="ck-row">
-                <div class="ck"><span class="cbox{% if "کودک آزاری" in RT %} on{% endif %}"></span><span class="ck-text">کودک آزاری</span></div>
-                <div class="ck"><span class="cbox{% if "خشونت" in RT %} on{% endif %}"></span><span class="ck-text">خشونت</span></div>
-                <div class="ck"><span class="cbox{% if "بحران شدید" in RT %} on{% endif %}"></span><span class="ck-text">بحران شدید</span></div>
-            </div>
+            {% endfor %}
             <div class="ck-row" style="margin-bottom:4px">
                 <div class="ck wide">
                     <span class="cbox{% if "سایر" in RT %} on{% endif %}"></span>
@@ -325,18 +323,15 @@
             </div>
 
             <div class="group-label">نوع ارجاع:</div>
+            {# گزینه‌ها از مدیریت الگو (جدول) — نسخهٔ 1.14.0 #}
+            {% for trio in (referral_types or []) | batch(3) %}
             <div class="ck-row">
-                <div class="ck"><span class="cbox{% if "روانشناس" in RF %} on{% endif %}"></span><span class="ck-text">روانشناس</span></div>
-                <div class="ck"><span class="cbox{% if "روانپزشک" in RF %} on{% endif %}"></span><span class="ck-text">روانپزشک</span></div>
-                <div class="ck"><span class="cbox{% if "مددکاری" in RF %} on{% endif %}"></span><span class="ck-text">مددکاری</span></div>
+                {% for t in trio %}
+                <div class="ck"><span class="cbox{% if t in RF %} on{% endif %}"></span><span class="ck-text">{{ t }}</span></div>
+                {% endfor %}
             </div>
+            {% endfor %}
             <div class="ck-row">
-                <div class="ck"><span class="cbox{% if "مرکز درمانی" in RF %} on{% endif %}"></span><span class="ck-text">مرکز درمانی</span></div>
-                <div class="ck"><span class="cbox{% if "اورژانس اجتماعی" in RF %} on{% endif %}"></span><span class="ck-text">اورژانس اجتماعی</span></div>
-                <div class="ck"><span class="cbox{% if "اورژانس" in RF %} on{% endif %}"></span><span class="ck-text">اورژانس</span></div>
-            </div>
-            <div class="ck-row">
-                <div class="ck"><span class="cbox{% if "کلینیک رز استان" in RF %} on{% endif %}"></span><span class="ck-text">کلینیک رز استان</span></div>
                 <div class="ck mid-wide">
                     <span class="cbox{% if "سایر" in RF %} on{% endif %}"></span>
                     <span class="ck-text">سایر (توضیحات:</span>
@@ -347,31 +342,31 @@
 
             <div class="group-label">شدت و فوریت:</div>
             <div class="ck-row" style="margin-bottom:12px">
-                <div class="ck"><span class="cbox{% if A.severity == "سطح ۱ (نیازمند پایش)" %} on{% endif %}"></span><span class="ck-text">سطح ۱ (نیازمند پایش)</span></div>
-                <div class="ck"><span class="cbox{% if A.severity == "سطح ۲ (متوسط)" %} on{% endif %}"></span><span class="ck-text">سطح ۲ (متوسط)</span></div>
-                <div class="ck"><span class="cbox{% if A.severity == "سطح ۳ (بالا)" %} on{% endif %}"></span><span class="ck-text">سطح ۳ (بالا)</span></div>
+                {% for t in severity_levels %}
+                <div class="ck"><span class="cbox{% if A.severity == t %} on{% endif %}"></span><span class="ck-text">{{ t }}</span></div>
+                {% endfor %}
             </div>
 
-            <div class="group-label">افکار یا رفتار خطرناک فعلی:</div>
+            <div class="group-label">{{ acute_labels["current_danger"] }}:</div>
             <div class="open-lines">
                 {{ dlines(A.current_danger or "", 3) }}
             </div>
 
             <div class="group-label">سابقه قبلی:</div>
-            <div class="group-label plain">۱. اختلالات روانپزشکی:</div>
+            <div class="group-label plain">۱. {{ acute_labels["psych_disorders"] }}:</div>
             <div class="open-lines">{{ dlines(A.psych_disorders or "", 2) }}</div>
-            <div class="group-label plain">۲. سابقه بستری در بیمارستان روانپزشکی:</div>
+            <div class="group-label plain">۲. {{ acute_labels["hospitalization"] }}:</div>
             <div class="open-lines">{{ dlines(A.hospitalization or "", 2) }}</div>
-            <div class="group-label plain">۳. سابقه اقدام به خودکشی:</div>
+            <div class="group-label plain">۳. {{ acute_labels["suicide_attempt"] }}:</div>
             <div class="open-lines">{{ dlines(A.suicide_attempt or "", 2) }}</div>
 
-            <div class="group-label">عوامل خطر، برنامه، قصد یا دسترسی به وسیله (در صورت مرتبط بودن):</div>
+            <div class="group-label">{{ acute_labels["risk_factors"] }} (در صورت مرتبط بودن):</div>
             <div class="open-lines">{{ dlines(A.risk_factors or "", 2) }}</div>
 
-            <div class="group-label">عوامل محافظت کننده و حمایت در دسترس:</div>
+            <div class="group-label">{{ acute_labels["protective_factors"] }}:</div>
             <div class="open-lines">{{ dlines(A.protective_factors or "", 2) }}</div>
 
-            <div class="group-label">اقدام فوری انجام شده:</div>
+            <div class="group-label">{{ acute_labels["immediate_action"] }}:</div>
             <div class="open-lines">{{ dlines(A.immediate_action or "", 4) }}</div>
         </div>
 
@@ -379,21 +374,21 @@
         <div class="sec-box">
             <div class="sec-title"><span class="bullet"></span>اطلاعات ارجاع</div>
             <div class="fld">
-                <label>مسئول اطلاع‌رسانی یا ارجاع:</label>
+                <label>{{ acute_labels["notify_person"] }}:</label>
                 {{ dlines(A.notify_person or "", 1) }}
             </div>
             <div class="fld">
-                <label>روز و ساعت ارجاع:</label>
+                <label>{{ acute_labels["referral_datetime"] }}:</label>
                 {{ dlines(A.referral_datetime or "", 1) }}
             </div>
             <div class="fld">
-                <label>مرجع ارجاع شده:</label>
+                <label>{{ acute_labels["referral_destination"] }}:</label>
                 {{ dlines(A.referral_destination or "", 1) }}
             </div>
             {% set cr_parts = (A.contact_result or "").split("\n") %}
             {% set cr_count = [5, cr_parts|length]|max %}
             <div class="fld" style="margin-bottom:9px">
-                <label>نتیجه تماس و پذیرش مقصد:</label>
+                <label>{{ acute_labels["contact_result"] }}:</label>
                 <div class="dline">{{ cr_parts[0] if cr_parts else "" }}</div>
             </div>
             {% if cr_count > 1 %}
@@ -405,15 +400,24 @@
             {% endif %}
         </div>
 
-        <!-- امضای کارشناس نظارت حرفه‌ای — دو کادر بلند عین نمونه -->
+        <!-- انتقادات و پیشنهادات — نسخهٔ 1.15.0 مثل بقیهٔ فرم‌ها -->
+        <div class="sec-box">
+            <div class="sec-title"><span class="bullet"></span>{{ criticism_label }}</div>
+            <div class="fld">
+                <label>{{ criticism_label }}:</label>
+                {{ dlines(record.criticism or "", 2) }}
+            </div>
+        </div>
+
+        <!-- امضای مسئول اجرایی — دو کادر بلند عین نمونه -->
         <table class="sign-table">
             <tr>
                 <td>
-                    نام و نام خانوادگی کارشناس نظارت حرفه‌ای
+                    {{ supervisor_name_label }}
                     <div class="dline">{{ record.supervisor_name or "" }}</div>
                 </td>
                 <td>
-                    امضای کارشناس نظارت حرفه‌ای
+                    {{ supervisor_signature_label }}
                     <div class="dline">{{ record.supervisor_signature or "" }}</div>
                 </td>
             </tr>

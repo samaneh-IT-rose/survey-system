@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..constants import NO_ANSWER_LABEL, RATING_LABELS, RATING_LABEL_TO_SCORE
@@ -34,7 +34,21 @@ def _apply_filters(stmt, q, province_id, county_id, contact_option_id, date_from
     if counselor:
         stmt = stmt.where(Survey.counselor == counselor.strip())
     if service_type:
-        stmt = stmt.where(Survey.service_type == service_type.strip())
+        # نسخهٔ 1.15.0 — «نوع خدمت» کشویی ثابت است (تلفنی/فردی/گروهی/حاد):
+        # هر اسم هم رکوردهای فرم همان خدمت را می‌گیرد و هم رکوردهایی که
+        # در فیلد متنی «نوع خدمت» همان واژه را دارند (مثل «مشاورهٔ فردی»).
+        from ..forms_registry import SERVICE_TYPE_FORM_MAP
+
+        st = service_type.strip()
+        if st in SERVICE_TYPE_FORM_MAP:
+            stmt = stmt.where(
+                or_(
+                    Survey.form_key.in_(SERVICE_TYPE_FORM_MAP[st]),
+                    Survey.service_type.ilike(f"%{st}%"),
+                )
+            )
+        else:
+            stmt = stmt.where(Survey.service_type.ilike(f"%{st}%"))
     if q:
         needle = f"%{q.strip()}%"
         stmt = stmt.where(

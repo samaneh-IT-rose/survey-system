@@ -18,7 +18,7 @@ print('tables ok')"
 python3 scripts/seed.py | tail -1
 
 # اجرای سرور در همان نشست
-python3 -m uvicorn app.main:app --host 127.0.0.1 --port 3010 --log-level warning >> "$LOG" 2>&1 &
+/home/z/my-project/venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 3010 --log-level warning >> "$LOG" 2>&1 &
 SRV=$!
 trap 'kill $SRV 2>/dev/null' EXIT
 

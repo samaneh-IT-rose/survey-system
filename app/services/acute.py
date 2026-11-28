@@ -35,6 +35,8 @@ ACUTE_REFERRAL_TYPES: list[str] = [
 ]
 
 # ── شدت و فوریت — سه سطح (روی برگه فقط یکی تیک می‌خورد) ──
+# نسخهٔ 1.15.0: از جدول acute_options (kind="severity") خوانده می‌شود و از
+# «مدیریت الگو» قابل ویرایش/افزودن/حذف است؛ این فهرست فقط پیش‌فرض اولیه است.
 ACUTE_SEVERITY_LEVELS: list[str] = [
     "سطح ۱ (نیازمند پایش)",
     "سطح ۲ (متوسط)",
@@ -118,7 +120,7 @@ def parse_acute_data(raw: str | None) -> dict:
 
 
 def _clean_choice_list(raw, allowed: list[str], key: str, errors: dict) -> list[str]:
-    """پاک‌سازی فهرست چک‌باکس‌ها — فقط گزینه‌های رسمی نمونه پذیرفته می‌شود."""
+    """پاک‌سازی فهرست چک‌باکس‌ها — فقط گزینه‌های مجاز پذیرفته می‌شود."""
     if raw is None:
         return []
     if not isinstance(raw, list):
@@ -132,7 +134,13 @@ def _clean_choice_list(raw, allowed: list[str], key: str, errors: dict) -> list[
     return out
 
 
-def validate_acute_data(raw: dict) -> tuple[dict, dict[str, str]]:
+def validate_acute_data(
+    raw: dict,
+    *,
+    risk_allowed: list[str] | None = None,
+    referral_allowed: list[str] | None = None,
+    severity_allowed: list[str] | None = None,
+) -> tuple[dict, dict[str, str]]:
     """بررسی و پاک‌سازی داده‌های اختصاصی فرم مورد حاد.
 
     همهٔ فیلدها اختیاری‌اند (برگه را می‌توان نیمه‌کاره هم ثبت کرد)؛ فقط
@@ -153,13 +161,21 @@ def validate_acute_data(raw: dict) -> tuple[dict, dict[str, str]]:
         errors["age"] = "سن باید فقط عدد باشد."
     clean["address"] = _text("address", ACUTE_ADDRESS_MAX)
 
-    clean["risk_types"] = _clean_choice_list(raw.get("risk_types"), ACUTE_RISK_TYPES + ["سایر"], "risk_types", errors)
+    clean["risk_types"] = _clean_choice_list(
+        raw.get("risk_types"), (risk_allowed if risk_allowed is not None else ACUTE_RISK_TYPES) + ["سایر"], "risk_types", errors
+    )
     clean["risk_other"] = _text("risk_other", ACUTE_OTHER_MAX)
-    clean["referral_types"] = _clean_choice_list(raw.get("referral_types"), ACUTE_REFERRAL_TYPES + ["سایر"], "referral_types", errors)
+    clean["referral_types"] = _clean_choice_list(
+        raw.get("referral_types"),
+        (referral_allowed if referral_allowed is not None else ACUTE_REFERRAL_TYPES) + ["سایر"],
+        "referral_types",
+        errors,
+    )
     clean["referral_other"] = _text("referral_other", ACUTE_OTHER_MAX)
 
     severity = str(raw.get("severity") or "").strip()
-    if severity and severity not in ACUTE_SEVERITY_LEVELS:
+    sev_ok = severity_allowed if severity_allowed is not None else ACUTE_SEVERITY_LEVELS
+    if severity and severity not in sev_ok:
         errors["severity"] = "سطح شدت و فوریت معتبر نیست."
     clean["severity"] = severity
 
@@ -211,3 +227,59 @@ def acute_cell_value(data: dict, key: str) -> str:
             text = (text + "، " if text else "") + (f"سایر ({other})" if other else "سایر")
         return text
     return str(val or "")
+
+
+# ═══════════ گزینه‌های دیتابیسی فرم حاد (نسخهٔ 1.14.0) ═══════════
+# «نوع خطر» و «نوع ارجاع» از این نسخه در جدول acute_options ذخیره می‌شوند
+# تا از صفحهٔ «مدیریت الگو» قابل ویرایش/افزودن/حذف باشند. اگر جدول برای
+# یک kind خالی باشد، فهرست ثابت کد (عین فایل نمونه) به‌عنوان پیش‌فرض
+# برمی‌گردد — پس هیچ چیز خراب نمی‌شود.
+
+
+def acute_options_for(db, kind: str, *, active_only: bool = True) -> list[str]:
+    """فهرست متن گزینه‌های فعال فرم حاد از جدول — با برگشت به فهرست ثابت کد.
+
+    kind = risk / referral / severity (نسخهٔ 1.15.0).
+    """
+    from sqlalchemy import select
+
+    from ..models import AcuteOption
+
+    fallback = {
+        "risk": ACUTE_RISK_TYPES,
+        "referral": ACUTE_REFERRAL_TYPES,
+        "severity": ACUTE_SEVERITY_LEVELS,
+    }.get(kind, [])
+    rows = db.scalars(
+        select(AcuteOption)
+        .where(AcuteOption.kind == kind)
+        .order_by(AcuteOption.display_order, AcuteOption.id)
+    ).all()
+    if not rows:
+        # جدول هنوز پر نشده (یا دیتابیس قدیمی) — فهرست رسمی کد
+        return list(fallback)
+    return [r.text for r in rows if r.is_active or not active_only]
+
+
+def ensure_acute_options(db) -> None:
+    """پر کردن اولیهٔ جدول گزینه‌های فرم حاد — idempotent.
+
+    فقط وقتی برای یک kind هیچ سطری نیست، فهرست رسمی کد درج می‌شود؛
+    تغییرهای بعدی مدیر دست‌نخورده می‌مانند. (نسخهٔ 1.15.0: «شدت و فوریت»
+    هم مثل نوع خطر/نوع ارجاع از مدیریت الگو قابل ویرایش است.)
+    """
+    from sqlalchemy import func, select
+
+    from ..models import AcuteOption
+
+    for kind, defaults in (
+        ("risk", ACUTE_RISK_TYPES),
+        ("referral", ACUTE_REFERRAL_TYPES),
+        ("severity", ACUTE_SEVERITY_LEVELS),
+    ):
+        count = db.scalar(select(func.count()).select_from(AcuteOption).where(AcuteOption.kind == kind))
+        if count:
+            continue
+        for i, text in enumerate(defaults, start=1):
+            db.add(AcuteOption(kind=kind, text=text, display_order=i, is_active=True))
+        db.commit()

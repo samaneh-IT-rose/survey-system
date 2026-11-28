@@ -78,7 +78,18 @@ ACUTE_QUESTIONS: list[str] = []
 ACUTE_CONTACT_OPTIONS: list[tuple[str, bool]] = []
 
 # نقشهٔ فرم‌ها برای حلقه‌های همگام‌سازی — کلید = form_key در forms_registry
+# نسخهٔ 1.15.0: فرم تلفنی دو نوع شد (۱۶۰۵ و نواتل)؛ هر دو همین سؤال‌ها و
+# وضعیت‌های تماس را دارند (سؤال‌های مشترک با برچسب form_keys چندگانه).
+# «tel» هم برای رکوردها/ردیف‌های قدیمی سر جایش مانده است.
 FORM_TEMPLATES: dict[str, dict] = {
+    "tel1605": {
+        "questions": TEL_QUESTIONS,
+        "contacts": TEL_CONTACT_OPTIONS,
+    },
+    "navatel": {
+        "questions": TEL_QUESTIONS,
+        "contacts": TEL_CONTACT_OPTIONS,
+    },
     "tel": {
         "questions": TEL_QUESTIONS,
         "contacts": TEL_CONTACT_OPTIONS,

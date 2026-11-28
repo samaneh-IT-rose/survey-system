@@ -280,12 +280,14 @@
         o.value = v; o.textContent = v;
         $("fcounselor").appendChild(o);
       });
-      facets.service_types.forEach(function (v) {
-        var o = document.createElement("option");
-        o.value = v; o.textContent = v;
-        $("fservice").appendChild(o);
-      });
     } catch (e) { /* اختیاری */ }
+    // «نوع خدمت» — کشویی ثابت با اسامی خدمت‌ها (نسخهٔ 1.15.0):
+    // تلفنی / فردی / گروهی / حاد — هر اسم رکوردهای فرم همان خدمت را می‌گیرد
+    ["تلفنی", "فردی", "گروهی", "حاد"].forEach(function (v) {
+      var o = document.createElement("option");
+      o.value = v; o.textContent = v;
+      $("fservice").appendChild(o);
+    });
 
     $("fprovince").addEventListener("change", function () {
       var sel = $("fcounty");

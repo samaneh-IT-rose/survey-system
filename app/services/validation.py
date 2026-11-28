@@ -155,7 +155,16 @@ def validate_survey_payload(db: SessionLocal, data: dict) -> tuple[dict, dict[st
     # داده‌های اختصاصی در acute_data ذخیره می‌شود؛ ادامهٔ تابع برای
     # فرم‌های رضایت‌سنجی است (نسخهٔ 1.11.0)
     if form.get("kind") == "case":
-        acute_clean, acute_errors = validate_acute_data(data.get("acute_data") or {})
+        # گزینه‌های مجاز از جدول (قابل ویرایش از مدیریت الگو) — نسخهٔ 1.14.0
+        from ..services.acute import acute_options_for
+
+        acute_clean, acute_errors = validate_acute_data(
+            data.get("acute_data") or {},
+            risk_allowed=acute_options_for(db, "risk"),
+            referral_allowed=acute_options_for(db, "referral"),
+            # نسخهٔ 1.15.0: سطوح شدت و فوریت هم از مدیریت الگو می‌آید
+            severity_allowed=acute_options_for(db, "severity"),
+        )
         errors.update(acute_errors)
         clean["acute_data"] = acute_clean
         clean["contact_option_id"] = None

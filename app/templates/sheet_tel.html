@@ -526,7 +526,7 @@
         <!-- انتقادات و پیشنهادات — بخش مشترک همهٔ فرم‌ها (نسخهٔ 1.9.0) -->
         <div class="open-lines">
             <div class="open-line">
-                <label>انتقادات و پیشنهادات:</label>
+                <label>{{ criticism_label }}:</label>
                 <input type="text" class="dotted-input" value="{{ record.criticism }}" readonly>
             </div>
         </div>
@@ -534,11 +534,11 @@
         <!-- فوتر امضاها -->
         <div class="footer-grid">
             <div class="footer-box" style="justify-content: flex-start;">
-                <label>نام و نام خانوادگی کارشناس نظارت حرفه‌ای:</label>
+                <label>{{ supervisor_name_label }}:</label>
                 <input type="text" id="supervisorName" value="{{ record.supervisor_name }}" readonly>
             </div>
             <div class="footer-box">
-                <label>امضای کارشناس نظارت حرفه‌ای:</label>
+                <label>{{ supervisor_signature_label }}:</label>
                 <input type="text" id="supervisorSignature" style="margin-top: auto; border-bottom: none;" value="{{ record.supervisor_signature }}" readonly>
             </div>
         </div>

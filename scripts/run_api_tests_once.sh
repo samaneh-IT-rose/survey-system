@@ -9,13 +9,13 @@ export SURVEY_SELF_URL="http://127.0.0.1:3010"
 LOG="$APP_DIR/logs/test-server.log"
 
 rm -f data/test_api.db
-python3 -c "
+/home/z/my-project/venv/bin/python -c "
 from app.database import Base, engine
 import app.models  # noqa
 Base.metadata.create_all(engine)"
-python3 scripts/seed.py --demo | tail -1
+/home/z/my-project/venv/bin/python scripts/seed.py --demo | tail -1
 
-python3 -m uvicorn app.main:app --host 127.0.0.1 --port 3010 --log-level warning >> "$LOG" 2>&1 &
+/home/z/my-project/venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 3010 --log-level warning >> "$LOG" 2>&1 &
 SRV=$!
 trap 'kill $SRV 2>/dev/null' EXIT
 for i in $(seq 1 30); do

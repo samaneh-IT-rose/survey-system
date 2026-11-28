@@ -20,10 +20,12 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .constants import (
+    ANALYTICS_SECTIONS,
     LAYER_LABELS,
     LAYER_PROVINCE,
     LEVEL_ADMIN,
     LEVEL_LABELS,
+    PROVINCE_GROUP_ROLES,
     ROLE_ADMIN,
     ROLE_LABELS,
     effective_permissions,
@@ -93,6 +95,50 @@ class ContactOption(Base):
     requires_answers: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # فرم‌های تعلق — جدا با کاما
     form_keys: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+
+
+class AcuteOption(Base):
+    """گزینه‌های فرم مورد حاد حضوری — نسخهٔ 1.14.0.
+
+    تا نسخهٔ 1.13.0 فهرست «نوع خطر» و «نوع ارجاع» در کد ثابت بود؛ از این
+    نسخه در جدول ذخیره می‌شود تا از صفحهٔ «مدیریت الگو» (مدیر سامانه)
+    قابل ویرایش/افزودن/حذف باشد — مثل سؤال‌های بقیهٔ فرم‌ها.
+
+    kind = «risk» (نوع خطر) یا «referral» (نوع ارجاع)؛ گزینهٔ «سایر»
+    همیشه سر جایش است و بخشی از این جدول نیست.
+    رکوردهای قبلی متن انتخابی را مستقل نگه می‌دارند (مثل سؤال‌ها).
+    """
+
+    __tablename__ = "acute_options"
+    __table_args__ = (UniqueConstraint("kind", "text", name="uq_acute_option_kind_text"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class FormText(Base):
+    """متون و برچسب‌های قابل ویرایش هر فرم — نسخهٔ 1.15.0.
+
+    برچسب‌هایی که روی صفحهٔ ثبت و نسخهٔ چاپ فرم‌ها دیده می‌شوند (مثل
+    «نام و نام خانوادگی مسئول اجرایی»، «امضای مسئول اجرایی»، عنوان بخش
+    مشخصات، برچسب شماره تماس، برچسب تاریخ دریافت خدمت، عنوان بخش ۴،
+    برچسب نقاط قوت، برچسب انتقادات و پیشنهادات و برچسب فیلدهای متنی
+    فرم مورد حاد) از این جدول خوانده می‌شوند؛ اگر برای یک (فرم، نام)
+    ردیفی نباشد، مقدار پیش‌فرض کد استفاده می‌شود — پس هیچ چیز خراب نمی‌شود.
+
+    name کلید برچسب است (مثل supervisor_name_label) و value متن فعلی.
+    """
+
+    __tablename__ = "form_texts"
+    __table_args__ = (UniqueConstraint("form_key", "name", name="uq_form_text_form_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    form_key: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    value: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
 
 class Survey(Base):
@@ -237,6 +283,25 @@ class User(Base):
     def is_admin_level(self) -> bool:
         """مدیر سامانه — همهٔ بخش‌ها؛ سازگار با کاربران قدیمی که فقط role دارند."""
         return self.level == LEVEL_ADMIN or self.role == ROLE_ADMIN
+
+    @property
+    def is_province_group(self) -> bool:
+        """گروه‌های استانی — مسئول اجرایی و مدیر کلینیک (نسخهٔ 1.14.0).
+
+        این دو نقش بخش‌های تحلیلی مرکزی (انتقادات/استخراج/داشبورد) را
+        نمی‌بینند؛ مدیر سامانه همیشه مستثنا است.
+        """
+        return self.role in PROVINCE_GROUP_ROLES and not self.is_admin_level
+
+    def can_access_section(self, key: str) -> bool:
+        """اجازهٔ ورود به یک بخش ناوبری — برای بخش‌های تحلیلی نسخهٔ 1.14.0.
+
+        کلیدهای شناخته‌شده: criticisms / extract / dashboard. کلیدهای دیگر
+        (یا فرم‌ها) بدون محدودیت هستند تا این متد در آینده هم بی‌ضرر بماند.
+        """
+        if key not in ANALYTICS_SECTIONS:
+            return True
+        return not self.is_province_group
 
     @property
     def role_label(self) -> str:

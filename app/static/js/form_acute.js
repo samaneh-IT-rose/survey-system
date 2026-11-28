@@ -191,7 +191,7 @@
       contact_option_id: null,
       supervisor_name: $("supervisor_name").value.trim(),
       supervisor_signature: $("supervisor_signature").value.trim(),
-      criticism: "",
+      criticism: $("criticism") ? $("criticism").value.trim() : "",
       acute_data: acute,
       answers: []
     };
@@ -204,6 +204,7 @@
     $("phone").value = rec.phone;
     $("supervisor_name").value = rec.supervisor_name || "";
     $("supervisor_signature").value = rec.supervisor_signature || "";
+    if ($("criticism")) $("criticism").value = rec.criticism || "";
     loadProvinces(rec.province.id).then(function () {
       return loadCounties(rec.province.id, rec.county.id);
     });

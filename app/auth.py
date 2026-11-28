@@ -20,7 +20,15 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from .config import APP_PREFIX
-from .constants import PERM_DENY_MESSAGES, PERM_EDIT, PERM_DELETE, PERM_EXPORT, PERM_PRINT, PERM_VIEW
+from .constants import (
+    PERM_DENY_MESSAGES,
+    PERM_EDIT,
+    PERM_DELETE,
+    PERM_EXPORT,
+    PERM_PRINT,
+    PERM_VIEW,
+    SECTION_DENY_MESSAGE,
+)
 from .database import get_db
 from .models import User
 from .utils.security import SESSION_COOKIE, read_session_token
@@ -75,13 +83,49 @@ def page_user(request: Request, db: Session = Depends(get_db)) -> User:
 def _page_redirect_for_perm(user: User, perm: str) -> str:
     """مقصد امن کاربرِ بدون دسترسی.
 
-    - داشبورد فقط برای کسی که دسترسی دیدن دارد خانهٔ امن است.
+    - داشبورد فقط برای کسی که دسترسی دیدن دارد خانهٔ امن است؛ گروه‌های
+      استانی (مسئول اجرایی/مدیر کلینیک) که داشبورد ندارند به «آرشیو فرم‌ها»
+      می‌روند تا در ریدایرکت بی‌پایان گیر نکنند (نسخهٔ 1.14.0).
     - اگر حتی دسترسی «فقط خواندنی» هم ندارد، به خروج هدایت می‌شود تا
       در یک ریدایرکت بی‌پایان (داشبورد → داشبورد) گیر نکند.
     """
     if perm != PERM_VIEW and user.has_perm(PERM_VIEW):
-        return f"{APP_PREFIX}/dashboard"
+        if user.can_access_section("dashboard"):
+            return f"{APP_PREFIX}/dashboard"
+        return f"{APP_PREFIX}/records"
     return f"{APP_PREFIX}/logout"
+
+
+def page_require_section(key: str):
+    """گارد بخش‌های تحلیلی — مسئول اجرایی و مدیر کلینیک اجازهٔ ورود ندارند.
+
+    برای صفحات HTML: به‌جای خطا به «آرشیو فرم‌ها» (یا داشبورد برای بقیه)
+    هدایت می‌شود. کلید نامعتبر یعنی بخش بدون محدودیت — باز می‌ماند.
+    """
+
+    def dep(request: Request, db: Session = Depends(get_db)) -> User:
+        user = page_user(request, db)
+        if not user.can_access_section(key):
+            # گروه استانی که وارد می‌شود → آرشیو فرم‌ها (خانهٔ امن او)
+            raise PageRedirect(f"{APP_PREFIX}/records")
+        return user
+
+    return dep
+
+
+def api_require_section(key: str):
+    """گارد API بخش‌های تحلیلی — 403 با پیام فارسی برای گروه‌های استانی."""
+
+    def dep(request: Request, db: Session = Depends(get_db)) -> User:
+        user = api_user(request, db)
+        if not user.can_access_section(key):
+            raise HTTPException(
+                status_code=403,
+                detail={"message": SECTION_DENY_MESSAGE},
+            )
+        return user
+
+    return dep
 
 
 def page_require_perm(perm: str):

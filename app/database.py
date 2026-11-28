@@ -3,6 +3,8 @@
 from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
+import logging
+
 from .config import DATABASE_URL
 
 if DATABASE_URL.startswith("sqlite"):
@@ -119,6 +121,8 @@ def ensure_schema_updates(target_engine) -> None:
     ensure_user_columns(target_engine)
     ensure_form_columns(target_engine)
     ensure_v160_columns(target_engine)
+    # نسخهٔ 1.15.0: تفکیک فرم تلفنی به ۱۶۰۵/نواتل در «فرم‌های مجاز» کاربران
+    ensure_tel_split(target_engine)
 
 
 # ---------- مهاجرت نسخهٔ 1.6.0: قید «فقط داده‌های خودش» و فرم‌های مجاز ----------
@@ -235,3 +239,36 @@ def tag_legacy_rows(target_engine) -> None:
             logging.getLogger("survey.migrate").warning(
                 "tag_legacy_rows: %s survey row(s) relabeled", fixed
             )
+
+
+# ---------- مهاجرت نسخهٔ 1.15.0: تفکیک فرم تلفنی به ۱۶۰۵ و نواتل ----------
+# کاربرانی که «فرم‌های مجاز»شان «tel» بود، حالا باید هر دو فرم جدید
+# (tel1605 و navatel) را ببینند تا بعد از به‌روزرسانی چیزی از دستشان نرود.
+
+
+def ensure_tel_split(target_engine) -> list[str]:
+    """به‌روزرسانی idempotent ستون users.allowed_forms برای تفکیک فرم تلفنی."""
+    fixed: list[str] = []
+    if "users" not in inspect(target_engine).get_table_names():
+        return fixed
+    with SessionLocal() as db:
+        from .models import User
+
+        for u in db.scalars(select(User)).all():
+            raw = (u.allowed_forms or "").strip()
+            keys = [k.strip() for k in raw.split(",") if k.strip()]
+            if "tel" not in keys:
+                continue
+            new_keys = [k for k in keys if k != "tel"]
+            for k in ("tel1605", "navatel"):
+                if k not in new_keys:
+                    new_keys.append(k)
+            u.allowed_forms = ",".join(new_keys)
+            fixed.append(u.username)
+        if fixed:
+            db.commit()
+    if fixed:
+        logging.getLogger("survey.migrate").warning(
+            "ensure_tel_split: %s user(s) migrated: %s", len(fixed), ", ".join(fixed[:5])
+        )
+    return fixed

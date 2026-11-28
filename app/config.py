@@ -9,7 +9,7 @@ APP_TITLE = "سامانه نظرسنجی‌ها"
 # نسخهٔ برنامه — در healthz و متن به‌روزرسانی نمایش داده می‌شود تا بعد از هر
 # به‌روزرسانی بتوان مطمئن شد نسخهٔ جدید واقعاً روی سرور است.
 # (از نسخهٔ 1.13.0 فوتر صفحهٔ ورود دیگر نسخه را نشان نمی‌دهد — درخواست کاربر)
-APP_VERSION = "1.13.0"
+APP_VERSION = "1.15.0"
 ORG_NAME = os.environ.get("SURVEY_ORG_NAME", "راه زندگی")
 LOGO_URL = os.environ.get("SURVEY_LOGO_URL", "/app/static/logo/logo.png")
 

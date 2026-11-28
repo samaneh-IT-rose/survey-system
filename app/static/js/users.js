@@ -137,6 +137,22 @@
         .catch(function (e) { S.toast(e.message, "error"); });
     };
     act.appendChild(bToggle);
+
+    // حذف کامل کاربر — نسخهٔ 1.15.0 (با تأیید دومرحله‌ای)
+    var bDel = document.createElement("button");
+    bDel.className = "btn sm danger";
+    bDel.textContent = "حذف";
+    bDel.title = "حذف کامل کاربر — رکوردهای ثبت‌شدهٔ او حذف نمی‌شود";
+    bDel.onclick = function () {
+      if (!confirm("کاربر «" + u.full_name + "» (" + u.username + ") برای همیشه حذف شود؟\n\nرکوردهای نظرسنجیِ ثبت‌شدهٔ این کاربر حذف نمی‌شود و برای بقیه قابل مشاهده می‌ماند. این عمل بازگشت‌پذیر نیست.")) return;
+      S.fetchJSON(S.api("/users/" + u.id), {
+        method: "DELETE",
+      }).then(function (res) {
+        S.toast(res.message || "کاربر حذف شد.", "ok");
+        load();
+      }).catch(function (e) { S.toast(e.message, "error"); });
+    };
+    act.appendChild(bDel);
     return tr;
   }
 
