@@ -72,7 +72,8 @@ chk "شهرستان اکسل رسمی (بیله سوار) در اردبیل" "$(
 
 # ---------- ۲) قواعد پیش‌فرض دو لایه + گارد مدیر ----------
 curl -s -b "$CA" "$B/api/form-access" -o /tmp/v190_fa.json
-chk "قواعد پیش‌فرض هر سه فرم ساخته شد" "$(J /tmp/v190_fa.json "print(len(d['rules']))")" "3"
+# از نسخهٔ 1.11.0 سامانه چهار فرم دارد (تلفنی/فردی/گروهی/مورد حاد حضوری)
+chk "قواعد پیش‌فرض هر چهار فرم ساخته شد" "$(J /tmp/v190_fa.json "print(len(d['rules']))")" "4"
 chk "پیش‌فرض: هر دو لایه می‌بینند" "$(J /tmp/v190_fa.json "print(all(r['visible_to_province'] and r['visible_to_department'] for r in d['rules']))")" "True"
 
 # کاربر عادی: گارد مدیریتی

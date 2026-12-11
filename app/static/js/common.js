@@ -1,5 +1,82 @@
-/* ابزارهای مشترک: توست، تبدیل ارقام، ناوبری فعال */
+/* ابزارهای مشترک: پول‌فیل مرورگرهای قدیمی، توست، تبدیل ارقام، ناوبری فعال
+   نسخهٔ 1.17.0: همهٔ کدها بدون async/await نوشته شده تا روی مرورگرهای قدیمیِ
+   رایانه‌های اداری هم اجرا شود (شکایت «با گوشی وارد می‌شوم ولی با PC نه»؛
+   مرورگر قدیمی کل این فایل را ناکار می‌کرد و هیچ صفحه‌ای کار نمی‌کرد). */
 (function () {
+  "use strict";
+
+  /* ---------- پول‌فیل مرورگرهای قدیمی ---------- */
+  // String.prototype.padStart — کروم قدیمی (۵۷-) ندارد
+  if (!String.prototype.padStart) {
+    String.prototype.padStart = function (targetLength, padString) {
+      targetLength = targetLength >> 0;
+      padString = String(typeof padString !== "undefined" ? padString : " ");
+      if (this.length >= targetLength) return String(this);
+      targetLength = targetLength - this.length;
+      if (targetLength > padString.length) {
+        padString += new Array(Math.ceil(targetLength / padString.length) + 1).join(padString);
+      }
+      return padString.slice(0, targetLength) + String(this);
+    };
+  }
+  // Object.assign — کروم خیلی قدیمی ندارد
+  if (typeof Object.assign !== "function") {
+    Object.assign = function (target) {
+      if (target == null) throw new TypeError("Cannot convert undefined or null to object");
+      var to = Object(target);
+      for (var i = 1; i < arguments.length; i++) {
+        var src = arguments[i];
+        if (src == null) continue;
+        for (var key in src) { if (Object.prototype.hasOwnProperty.call(src, key)) to[key] = src[key]; }
+      }
+      return to;
+    };
+  }
+  // Object.values — داشبورد برای resize نمودارها استفاده می‌کند
+  if (typeof Object.values !== "function") {
+    Object.values = function (obj) {
+      var out = [];
+      for (var k in obj) { if (Object.prototype.hasOwnProperty.call(obj, k)) out.push(obj[k]); }
+      return out;
+    };
+  }
+  // fetch با XMLHttpRequest — مرورگرهای خیلی قدیمی fetch ندارند؛ همین بود که
+  // همهٔ صفحه‌ها روی PC اداری بی‌اثر می‌شد. همین پیاده‌سازی سبک برای همهٔ
+  // کاربردهای این سامانه (GET/POST JSON/FormData ساده) کافی است.
+  if (typeof window.fetch !== "function") {
+    window.fetch = function (url, options) {
+      options = options || {};
+      return new Promise(function (resolve, reject) {
+        var xhr = new XMLHttpRequest();
+        xhr.open(options.method || "GET", url, true);
+        xhr.timeout = 60000;
+        xhr.onload = function () {
+          resolve({
+            ok: xhr.status >= 200 && xhr.status < 300,
+            status: xhr.status,
+            statusText: xhr.statusText,
+            text: function () { return Promise.resolve(xhr.responseText); },
+            json: function () {
+              return new Promise(function (res2, rej2) {
+                try { res2(JSON.parse(xhr.responseText)); } catch (e) { rej2(e); }
+              });
+            },
+          });
+        };
+        xhr.onerror = function () { reject(new TypeError("Network request failed")); };
+        xhr.ontimeout = function () { reject(new TypeError("Request timed out")); };
+        if (options.headers) {
+          for (var h in options.headers) {
+            if (Object.prototype.hasOwnProperty.call(options.headers, h)) {
+              try { xhr.setRequestHeader(h, options.headers[h]); } catch (e) { /* هدر ممنوع */ }
+            }
+          }
+        }
+        xhr.send(typeof options.body === "undefined" ? null : options.body);
+      });
+    };
+  }
+
   window.S = window.S || {};
 
   // تبدیل ارقام فارسی/عربی به انگلیسی (برای کد ملی، تلفن و تاریخ)
@@ -54,19 +131,23 @@
     setTimeout(function () { el.remove(); }, 4200);
   };
 
-  S.fetchJSON = async function (url, options) {
-    var res = await fetch(url, options);
-    var data = null;
-    try { data = await res.json(); } catch (e) { /* پاسخ غیر JSON */ }
-    if (!res.ok) {
-      var message = (data && data.detail && data.detail.message) || "خطا در ارتباط با سرور";
-      var errors = (data && data.detail && data.detail.errors) || null;
-      var err = new Error(message);
-      err.errors = errors;
-      err.status = res.status;
-      throw err;
-    }
-    return data;
+  /* پاسخ JSON با کنترل خطا — بدون async/await (سازگار با مرورگرهای قدیمی) */
+  S.fetchJSON = function (url, options) {
+    return window.fetch(url, options).then(function (res) {
+      return res.text().then(function (text) {
+        var data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { /* پاسخ غیر JSON */ }
+        if (!res.ok) {
+          var message = (data && data.detail && data.detail.message) || "خطا در ارتباط با سرور";
+          var errors = (data && data.detail && data.detail.errors) || null;
+          var err = new Error(message);
+          err.errors = errors;
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      });
+    });
   };
 
   S.api = function (path) {

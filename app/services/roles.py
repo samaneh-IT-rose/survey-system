@@ -16,7 +16,10 @@ from ..constants import (
     LEVEL_ADMIN,
     LEVEL_USER,
     ROLE_ADMIN,
+    ROLE_CLINIC_MANAGER,
+    ROLE_COUNSELOR,
     ROLE_DATA_ENTRY,
+    ROLE_EXEC_MANAGER,
     ROLE_OPERATOR,
     ROLE_REPORTER,
     ROLE_SUPERVISOR,
@@ -27,19 +30,29 @@ from ..constants import (
 )
 from ..models import Role, User
 
-# نقش‌های سیستمی — همان شش نقش همیشگی سامانه
+# نقش‌های سیستمی — نقش‌های همیشگی سامانه
+# سه گروه سازمانی (مسئول اجرایی / مدیر کلینیک / مشاور) در بالای فهرست
+# نقش‌های عمومی‌اند تا در فرم کاربر بلافاصله دیده شوند (نسخهٔ 1.13.0).
 SYSTEM_ROLES: list[dict] = [
-    {"key": ROLE_ADMIN,       "name": "مدیر",             "description": "همهٔ دسترسی‌ها + مدیریت کاربران و الگو", "level": LEVEL_ADMIN, "permissions": "view,edit,print,export,delete", "display_order": 10},
-    {"key": ROLE_OPERATOR,    "name": "کارشناس نظرسنجی",  "description": "ثبت و ویرایش فرم، چاپ و خروجی اکسل",     "level": LEVEL_USER,  "permissions": "view,edit,print,export",        "display_order": 20},
-    {"key": ROLE_DATA_ENTRY,  "name": "ورود داده",        "description": "ثبت و ویرایش فرم و چاپ",                 "level": LEVEL_USER,  "permissions": "view,edit,print",               "display_order": 30},
-    {"key": ROLE_SUPERVISOR,  "name": "ناظر حرفه‌ای",      "description": "ثبت و ویرایش فرم و چاپ (نظارت حرفه‌ای)", "level": LEVEL_USER,  "permissions": "view,edit,print",               "display_order": 40},
-    {"key": ROLE_REPORTER,    "name": "گزارش‌گیر",         "description": "مشاهده، چاپ و خروجی اکسل (ثبت ندارد)",   "level": LEVEL_USER,  "permissions": "view,print,export",             "display_order": 50},
-    {"key": ROLE_VIEWER,      "name": "مشاهده‌گر",         "description": "فقط مشاهدهٔ داشبورد و آرشیو",             "level": LEVEL_USER,  "permissions": "view",                          "display_order": 60},
+    {"key": ROLE_ADMIN,          "name": "مدیر",             "description": "همهٔ دسترسی‌ها + مدیریت کاربران و الگو", "level": LEVEL_ADMIN, "permissions": "view,edit,print,export,delete", "display_order": 10},
+    {"key": ROLE_EXEC_MANAGER,   "name": "مسئول اجرایی",      "description": "همهٔ فرم‌ها را می‌بیند و ثبت می‌کند — فقط داده‌های استان خودش", "level": LEVEL_USER,  "permissions": "view,edit,print",               "display_order": 15},
+    {"key": ROLE_CLINIC_MANAGER, "name": "مدیر کلینیک",       "description": "همهٔ فرم‌ها را می‌بیند و ثبت می‌کند — فقط داده‌های استان خودش", "level": LEVEL_USER,  "permissions": "view,edit,print",               "display_order": 16},
+    {"key": ROLE_COUNSELOR,      "name": "مشاور",             "description": "ثبت و ویرایش فرم — فقط داده‌های خودش",                   "level": LEVEL_USER,  "permissions": "view,edit,print,own_data",      "display_order": 17},
+    {"key": ROLE_OPERATOR,       "name": "کارشناس نظرسنجی",  "description": "ثبت و ویرایش فرم، چاپ و خروجی اکسل",     "level": LEVEL_USER,  "permissions": "view,edit,print,export",        "display_order": 20},
+    {"key": ROLE_DATA_ENTRY,     "name": "ورود داده",        "description": "ثبت و ویرایش فرم و چاپ",                 "level": LEVEL_USER,  "permissions": "view,edit,print",               "display_order": 30},
+    {"key": ROLE_SUPERVISOR,     "name": "ناظر حرفه‌ای",      "description": "ثبت و ویرایش فرم و چاپ (نظارت حرفه‌ای)", "level": LEVEL_USER,  "permissions": "view,edit,print",               "display_order": 40},
+    {"key": ROLE_REPORTER,       "name": "گزارش‌گیر",         "description": "مشاهده، چاپ و خروجی اکسل (ثبت ندارد)",   "level": LEVEL_USER,  "permissions": "view,print,export",             "display_order": 50},
+    {"key": ROLE_VIEWER,         "name": "مشاهده‌گر",         "description": "فقط مشاهدهٔ داشبورد و آرشیو",             "level": LEVEL_USER,  "permissions": "view",                          "display_order": 60},
 ]
 
 
 def ensure_roles(db: Session) -> None:
-    """درج نقش‌های سیستمی در استارت برنامه — فقط اگر وجود نداشته باشند."""
+    """درج نقش‌های سیستمی در استارت برنامه — فقط اگر وجود نداشته باشند.
+
+    نسخهٔ 1.13.0: اگر نام یا توضیح نقش سیستمی موجود تغییر کرده باشد
+    (مثل توضیح تازهٔ سه گروه سازمانی) به‌صورت idempotent به‌روز می‌شود
+    تا کاربران موجود پس از به‌روزرسانی توضیح درست را ببینند.
+    """
     for spec in SYSTEM_ROLES:
         exists = db.scalars(select(Role).where(Role.key == spec["key"])).first()
         if exists is None:
@@ -52,6 +65,10 @@ def ensure_roles(db: Session) -> None:
                 is_system=True,
                 display_order=spec["display_order"],
             ))
+        elif exists.is_system and (exists.name != spec["name"] or (exists.description or "") != spec["description"]):
+            # فقط نام/توضیح — دسترسی‌های ویرایش‌شدهٔ مدیر دست‌نخورده می‌مانند
+            exists.name = spec["name"]
+            exists.description = spec["description"]
     db.commit()
 
 

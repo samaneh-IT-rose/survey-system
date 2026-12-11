@@ -14,6 +14,7 @@ from ..constants import PERM_DELETE, PERM_EDIT, PERM_EXPORT, PERM_VIEW, RATING_L
 from ..database import get_db
 from ..forms_registry import DEFAULT_FORM_KEY, form_by_key, form_title
 from ..models import Survey, SurveyAnswer, User
+from ..services.acute import parse_acute_data
 from ..services.scope import apply_record_scope, can_view_record, province_scope_id, visible_form_keys
 from ..services.validation import validate_survey_payload
 from ..utils.activity import log_activity
@@ -57,6 +58,8 @@ def serialize_survey(s: Survey) -> dict:
         "supervisor_name": getattr(s, "supervisor_name", "") or "",
         "supervisor_signature": getattr(s, "supervisor_signature", "") or "",
         "criticism": getattr(s, "criticism", "") or "",
+        # دادهٔ اختصاصی فرم مورد حاد (JSON → dict) — برای بقیهٔ فرم‌ها ساختار خالی
+        "acute_data": parse_acute_data(getattr(s, "acute_data", "") or ""),
         "contact_option": (
             {"id": co.id, "text": co.text, "requires_answers": co.requires_answers}
             if co
@@ -118,6 +121,11 @@ def create_survey(payload: dict, request: Request, user: User = Depends(api_requ
     if errors:
         raise HTTPException(status_code=422, detail={"message": "اطلاعات فرم معتبر نیست.", "errors": errors})
 
+    # دادهٔ اختصاصی فرم مورد حاد — JSON آمادهٔ ذخیره (برای بقیهٔ فرم‌ها خالی)
+    from ..services.acute import acute_data_to_json
+
+    acute_json = acute_data_to_json(clean["acute_data"]) if clean.get("acute_data") is not None else ""
+
     # کاربرِ دارای استان فقط فرمِ استان خودش را می‌تواند ثبت کند (نسخهٔ 1.8.0)
     scoped_pid = province_scope_id(user, db)
     if scoped_pid is not None and clean["province_id"] != scoped_pid:
@@ -144,6 +152,7 @@ def create_survey(payload: dict, request: Request, user: User = Depends(api_requ
         supervisor_name=clean.get("supervisor_name", ""),
         supervisor_signature=clean.get("supervisor_signature", ""),
         criticism=clean.get("criticism", ""),
+        acute_data=acute_json,
     )
     db.add(survey)
     db.flush()
@@ -197,7 +206,20 @@ def list_surveys(
     if counselor:
         stmt = stmt.where(Survey.counselor == counselor.strip())
     if service_type:
-        stmt = stmt.where(Survey.service_type == service_type.strip())
+        # نسخهٔ 1.15.0 — «نوع خدمت» کشویی ثابت (تلفنی/فردی/گروهی/حاد):
+        # هم فرم همان خدمت و هم رکوردهایی که واژهٔ خدمت در فیلد متنی‌شان است.
+        from ..forms_registry import SERVICE_TYPE_FORM_MAP
+
+        st = service_type.strip()
+        if st in SERVICE_TYPE_FORM_MAP:
+            stmt = stmt.where(
+                or_(
+                    Survey.form_key.in_(SERVICE_TYPE_FORM_MAP[st]),
+                    Survey.service_type.ilike(f"%{st}%"),
+                )
+            )
+        else:
+            stmt = stmt.where(Survey.service_type.ilike(f"%{st}%"))
 
     pf = parse_jalali_str(date_from or "")
     if pf:
@@ -293,6 +315,35 @@ def export_excel(
     )
 
 
+@router.get("/{survey_id}/excel")
+def export_record_excel(
+    survey_id: int,
+    request: Request,
+    user: User = Depends(api_require_perm(PERM_EXPORT)),
+    db: Session = Depends(get_db),
+):
+    """خروجی اکسل همین یک رکورد از «لیست عملیات» — دسترسی «خروجی اکسل» (نسخهٔ 1.12.0)."""
+    from fastapi import HTTPException as _HTTPException
+
+    from ..services.excel_export import build_record_excel
+    from ..services.scope import can_view_record
+
+    s = db.get(Survey, survey_id)
+    if s is None:
+        raise _HTTPException(status_code=404, detail={"message": "رکورد یافت نشد."})
+    if not can_view_record(user, s, db):
+        raise _HTTPException(status_code=403, detail={"message": "این رکورد در محدودهٔ دسترسی شما نیست."})
+
+    content, filename = build_record_excel(db, survey_id, user=user)
+    log_activity(db, request, user, "excel_export", f"خروجی اکسل رکورد {survey_id} ({filename})")
+
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/{survey_id}")
 def get_survey(survey_id: int, user: User = Depends(api_require_perm(PERM_VIEW)), db: Session = Depends(get_db)):
     s = db.get(Survey, survey_id)
@@ -366,6 +417,12 @@ def update_survey(survey_id: int, payload: dict, request: Request, user: User = 
     s.supervisor_signature = clean.get("supervisor_signature", "")
     # انتقادات و پیشنهادات — اگر کلاینت نفرستدشان مقدار فعلی حفظ می‌شود
     s.criticism = clean.get("criticism", "") if "criticism" in payload else (s.criticism or "")
+    # دادهٔ فرم مورد حاد — فقط وقتی کلاینت acute_data فرستاده باشد جایگزین می‌شود
+    # تا PATCHِ ناقصِ رکوردهای حاد، دادهٔ قبلی را پاک نکند
+    if "acute_data" in payload:
+        from ..services.acute import acute_data_to_json
+
+        s.acute_data = acute_data_to_json(clean["acute_data"]) if clean.get("acute_data") is not None else ""
     _save_answers(db, s, clean)
     db.commit()
     log_activity(db, request, user, "survey_update", f"رکورد {survey_id} — {s.first_name} {s.last_name}")

@@ -2,16 +2,18 @@
 """ورود خودکار کاربران سازمانی از فایل اکسل — برای اجرا روی سرور.
 
 با فایل رسمی «مدیران کلینیک و مسئولین اجرایی» (دو شیت) کاربران سامانه ساخته
-می‌شوند: نام کاربری = کد ملی، رمز اولیه = کد ملی (با تغییر اجباری در اولین
-ورود)، سمت = نام شیت، استان = ستون استان (مبنای محدودیت استانی نسخهٔ 1.8.0).
+می‌شوند: نام کاربری = کد ملی، رمز اولیه = rose1234 (یکسان برای همه، با تغییر
+اجباری در اولین ورود — نسخهٔ 1.13.0)، سمت = نام شیت، استان = ستون استان
+(مبنای محدودیت استانی) و نقش = خودکار بر اساس نام شیت:
+مسئولین اجرایی → مسئول اجرایی، مدیران کلینیک → مدیر کلینیک، مشاوران → مشاور.
 
 عملیات idempotent است: اجرای دوباره کاربر تکراری نمی‌سازد — کاربران موجود
 با پیام «قبلاً ثبت شده است» رد می‌شوند.
 
 استفاده:
     python -m app.seed_users [--file data/users_seed.xlsx]
-                             [--role operator] [--level user]
-                             [--password-mode national_id] [--fixed-password X]
+                             [--role auto] [--level user]
+                             [--password-mode fixed] [--fixed-password rose1234]
                              [--allowed-forms tel,individual,group]
 
 خروجی: گزارش تعداد ساخته‌شده/ردشده با دلیل؛ کد خروج ۰ در موفقیت.
@@ -22,10 +24,10 @@ import argparse
 import sys
 from pathlib import Path
 
-from .constants import LEVEL_ADMIN, LEVEL_USER, ROLE_OPERATOR
+from .constants import LEVEL_ADMIN, LEVEL_USER
 from .database import Base, SessionLocal
 from .services.roles import valid_role_keys
-from .services.users_import import import_users_from_bytes, validate_forms_csv
+from .services.users_import import ROLE_AUTO, import_users_from_bytes, validate_forms_csv
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -38,15 +40,23 @@ def main(argv: list[str] | None = None) -> int:
         default="app/seed_data/users_seed.xlsx",
         help="مسیر فایل اکسل (پیش‌فرض: app/seed_data/users_seed.xlsx — فایل رسمی دو شیتی)",
     )
-    parser.add_argument("--role", default=ROLE_OPERATOR, help="نقش کاربران جدید (پیش‌فرض: operator)")
+    parser.add_argument(
+        "--role",
+        default=ROLE_AUTO,
+        help="نقش کاربران جدید — پیش‌فرض: خودکار بر اساس نام شیت (مسئولین اجرایی/مدیران کلینیک/مشاوران)",
+    )
     parser.add_argument("--level", default=LEVEL_USER, choices=(LEVEL_ADMIN, LEVEL_USER), help="سطح کاربری (پیش‌فرض: user)")
     parser.add_argument(
         "--password-mode",
-        default="national_id",
+        default="fixed",
         choices=("national_id", "phone", "fixed"),
-        help="رمز اولیه: کد ملی / شماره همراه / یکسان (پیش‌فرض: کد ملی)",
+        help="رمز اولیه: یکسان / کد ملی / شماره همراه (پیش‌فرض: یکسان rose1234 — نسخهٔ 1.13.0)",
     )
-    parser.add_argument("--fixed-password", default="", help="رمز یکسان برای حالت fixed")
+    parser.add_argument(
+        "--fixed-password",
+        default="rose1234",
+        help="رمز یکسان برای حالت fixed (پیش‌فرض: rose1234)",
+    )
     parser.add_argument("--allowed-forms", default="", help="فرم‌های مجاز CSV مثل tel,individual,group — خالی یعنی همهٔ فرم‌ها")
     args = parser.parse_args(argv)
 
@@ -67,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         _ensure_roles(_db)
 
     with SessionLocal() as db:
-        if args.role not in valid_role_keys(db):
+        if args.role != ROLE_AUTO and args.role not in valid_role_keys(db):
             print(f"✖ نقش «{args.role}» در سامانه وجود ندارد.")
             return 1
         try:

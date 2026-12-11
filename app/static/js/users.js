@@ -125,6 +125,16 @@
     };
     act.appendChild(bPass);
 
+    // نسخهٔ 1.17.0 — «نمایش رمز»: مدیر سامانه می‌تواند رمز فعلی کاربر را ببیند
+    var bView = document.createElement("button");
+    bView.className = "btn sm";
+    bView.textContent = "نمایش رمز";
+    bView.title = u.has_password_enc
+      ? "نمایش رمز فعلی این کاربر (در لاگ فعالیت ثبت می‌شود)"
+      : "رمز این کاربر پیش از این نسخه تنظیم شده؛ اول «بازنشانی رمز» را بزنید تا قابل نمایش شود";
+    bView.onclick = function () { viewPassword(u); };
+    act.appendChild(bView);
+
     var bToggle = document.createElement("button");
     bToggle.className = "btn sm " + (u.is_active ? "danger" : "primary");
     bToggle.textContent = u.is_active ? "غیرفعال" : "فعال";
@@ -137,6 +147,22 @@
         .catch(function (e) { S.toast(e.message, "error"); });
     };
     act.appendChild(bToggle);
+
+    // حذف کامل کاربر — نسخهٔ 1.15.0 (با تأیید دومرحله‌ای)
+    var bDel = document.createElement("button");
+    bDel.className = "btn sm danger";
+    bDel.textContent = "حذف";
+    bDel.title = "حذف کامل کاربر — رکوردهای ثبت‌شدهٔ او حذف نمی‌شود";
+    bDel.onclick = function () {
+      if (!confirm("کاربر «" + u.full_name + "» (" + u.username + ") برای همیشه حذف شود؟\n\nرکوردهای نظرسنجیِ ثبت‌شدهٔ این کاربر حذف نمی‌شود و برای بقیه قابل مشاهده می‌ماند. این عمل بازگشت‌پذیر نیست.")) return;
+      S.fetchJSON(S.api("/users/" + u.id), {
+        method: "DELETE",
+      }).then(function (res) {
+        S.toast(res.message || "کاربر حذف شد.", "ok");
+        load();
+      }).catch(function (e) { S.toast(e.message, "error"); });
+    };
+    act.appendChild(bDel);
     return tr;
   }
 
@@ -146,6 +172,51 @@
       rows.forEach(function (u) { T.appendChild(row(u)); });
     }).catch(function (e) { S.toast(e.message, "error"); });
   }
+
+  // ---------- نمایش رمز کاربر — نسخهٔ 1.17.0 ----------
+  var pwModal = document.getElementById("pwModal");
+  function viewPassword(u) {
+    var valEl = document.getElementById("pwModalValue");
+    var noteEl = document.getElementById("pwModalNote");
+    document.getElementById("pwModalTitle").textContent = "نمایش رمز — " + u.full_name;
+    valEl.textContent = "…";
+    noteEl.textContent = "";
+    pwModal.hidden = false;
+    S.fetchJSON(S.api("/users/" + u.id + "/password")).then(function (res) {
+      if (res.password) {
+        valEl.textContent = res.password;
+        noteEl.textContent = "کاربر با این رمز وارد می‌شود؛ اگر لازم است از دکمهٔ «بازنشانی رمز» عوضش کنید.";
+      } else {
+        valEl.textContent = "— نامشخص —";
+        noteEl.textContent = res.message || "رمز قابل نمایش نیست؛ با «بازنشانی رمز» رمز جدید بگذارید.";
+      }
+    }).catch(function (e) {
+      pwModal.hidden = true;
+      S.toast(e.message, "error");
+    });
+  }
+  document.getElementById("pwModalClose").onclick = function () { pwModal.hidden = true; };
+  document.getElementById("pwModalCopy").onclick = function () {
+    var text = document.getElementById("pwModalValue").textContent;
+    if (!text || text === "…") return;
+    function fallbackCopy() {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); S.toast("رمز کپی شد.", "ok"); } catch (e) { S.toast("کپی نشد — دستی انتخاب و کپی کنید.", "error"); }
+      document.body.removeChild(ta);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        S.toast("رمز کپی شد.", "ok");
+      }).catch(fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+  };
 
   function checkedBoxes(containerId) {
     var out = [];
@@ -297,7 +368,9 @@
     impResult.hidden = true;
     impResultBody.innerHTML = "";
     impForm.reset();
-    document.getElementById("imp_fixed_row").hidden = true;
+    // پیش‌فرض: رمز یکسان rose1234 — فیلد رمز یکسان بسته به حالت نمایش داده شود
+    document.getElementById("imp_fixed_row").hidden =
+      document.getElementById("imp_pwmode").value !== "fixed";
     importModal.hidden = false;
   };
   document.getElementById("importCancel").onclick = function () {

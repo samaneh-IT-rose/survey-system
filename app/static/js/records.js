@@ -33,6 +33,7 @@
       out += '<a class="btn sm" title="چاپ" target="_blank" href="' + prefix + '/print/' + r.id + '">🖨 چاپ</a>';
       out += '<a class="btn sm" title="PDF" href="' + API('/surveys/' + r.id + '/pdf') + '">📄 PDF</a>';
     }
+    if (has("export")) out += '<a class="btn sm" title="خروجی اکسل این رکورد" href="' + API('/surveys/' + r.id + '/excel') + '">📊 اکسل</a>';
     if (has("delete")) out += '<button class="btn sm danger" title="حذف" data-del="' + r.id + '">🗑 حذف</button>';
     if (!out) return '<span class="muted">فقط مشاهده</span>';
     return out;
@@ -78,17 +79,17 @@
     pageBtn("»", Math.min(data.pages, data.page + 1), { disabled: data.page >= data.pages });
   }
 
-  async function load() {
+  function load() {
     $("rowsBody").innerHTML = '<tr><td colspan="9" class="muted">در حال بارگذاری…</td></tr>';
-    try {
-      var data = await window.S.fetchJSON(API("/surveys?" + qs()));
+    window.S.fetchJSON(API("/surveys?" + qs())).then(function (data) {
       render(data);
-    } catch (e) {
+    }).catch(function (e) {
       $("rowsBody").innerHTML = '<tr><td colspan="9" class="muted">' + e.message + '</td></tr>';
-    }
+    });
   }
 
-  async function loadFilters() {
+  function loadFilters() {
+    var p = Promise.resolve();
     // فیلتر فرم — از فهرست فرم‌های سامانه
     var FORMS = window.__FORMS__ || [];
     FORMS.forEach(function (f) {
@@ -96,32 +97,42 @@
       o.value = f.key; o.textContent = f.title;
       $("fform").appendChild(o);
     });
-    var provinces = await window.S.fetchJSON(API("/provinces"));
-    provinces.forEach(function (p) {
-      var o = document.createElement("option");
-      o.value = p.id; o.textContent = p.name;
-      $("fprovince").appendChild(o);
-    });
-    contactsCache = await window.S.fetchJSON(API("/template/contact-options"));
-    contactsCache.forEach(function (c) {
-      var o = document.createElement("option");
-      o.value = c.id; o.textContent = c.text;
-      $("fcontact").appendChild(o);
-    });
-    // فیلترهای «مشاور» و «نوع خدمت» — مقادیر مجزای رکوردهای موجود
-    try {
-      var facets = await window.S.fetchJSON(API("/surveys/facets"));
-      facets.counselors.forEach(function (v) {
-        var o = document.createElement("option");
-        o.value = v; o.textContent = v;
-        $("fcounselor").appendChild(o);
+    p = p.then(function () {
+      return window.S.fetchJSON(API("/provinces")).then(function (provinces) {
+        provinces.forEach(function (p2) {
+          var o = document.createElement("option");
+          o.value = p2.id; o.textContent = p2.name;
+          $("fprovince").appendChild(o);
+        });
       });
-      facets.service_types.forEach(function (v) {
-        var o = document.createElement("option");
-        o.value = v; o.textContent = v;
-        $("fservice").appendChild(o);
+    });
+    p = p.then(function () {
+      return window.S.fetchJSON(API("/template/contact-options")).then(function (rows) {
+        contactsCache = rows || [];
+        contactsCache.forEach(function (c) {
+          var o = document.createElement("option");
+          o.value = c.id; o.textContent = c.text;
+          $("fcontact").appendChild(o);
+        });
       });
-    } catch (e) { /* فیلترهای اختیاری */ }
+    });
+    // فیلترهای «مشاور» و «نوع خدمت» — اختیاری
+    p = p.then(function () {
+      return window.S.fetchJSON(API("/surveys/facets")).then(function (facets) {
+        (facets.counselors || []).forEach(function (v) {
+          var o = document.createElement("option");
+          o.value = v; o.textContent = v;
+          $("fcounselor").appendChild(o);
+        });
+      }).catch(function () { /* فیلترهای اختیاری */ });
+    });
+    // «نوع خدمت» — کشویی ثابت با اسامی خدمت‌ها (نسخهٔ 1.15.0)
+    ["تلفنی", "فردی", "گروهی", "حاد"].forEach(function (v) {
+      var o = document.createElement("option");
+      o.value = v; o.textContent = v;
+      $("fservice").appendChild(o);
+    });
+    return p;
   }
 
   $("fprovince").addEventListener("change", function () {
@@ -153,23 +164,21 @@
     });
   }
 
-  document.addEventListener("click", async function (ev) {
+  document.addEventListener("click", function (ev) {
     var del = ev.target.closest("[data-del]");
     if (del) {
       var id = del.getAttribute("data-del");
       if (!window.S.confirmAction("رکورد شماره " + id + " برای همیشه حذف شود؟ این عمل بازگشت‌پذیر نیست.")) return;
-      try {
-        await window.S.fetchJSON(API("/surveys/" + id), { method: "DELETE" });
+      window.S.fetchJSON(API("/surveys/" + id), { method: "DELETE" }).then(function () {
         window.S.toast("رکورد حذف شد.", "ok");
         load();
-      } catch (e) {
+      }).catch(function (e) {
         window.S.toast(e.message, "err");
-      }
+      });
     }
   });
 
-  document.addEventListener("DOMContentLoaded", async function () {
-    await loadFilters();
-    load();
+  document.addEventListener("DOMContentLoaded", function () {
+    loadFilters().then(load);
   });
 })();

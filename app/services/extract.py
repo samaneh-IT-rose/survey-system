@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from ..config import ORG_NAME
 from ..forms_registry import enabled_forms, form_short_title
 from ..models import Question, Survey
+from ..services.acute import acute_cell_value, acute_column_keys, acute_field_label, parse_acute_data
 from ..utils.jalali import gdate_to_jalali_str, today_jalali_str
 
 # ستون‌های پایهٔ هر رکورد — (کلید، برچسب)
@@ -48,7 +49,11 @@ MAX_ROWS = 5000
 
 
 def extract_schema(db: Session, user) -> dict:
-    """ساختار انتخاب استخراج برای این کاربر: فرم‌های مجاز + سؤال‌های هر فرم."""
+    """ساختار انتخاب استخراج برای این کاربر: فرم‌های مجاز + ستون‌های هر فرم.
+
+    فرم مورد حاد سؤال امتیازدهی ندارد؛ به‌جای آن فیلدهای اختصاصی‌اش
+    (سن، نشانی، نوع خطر و…) با توکن «a:کلید» فهرست می‌شود (نسخهٔ 1.11.0).
+    """
     from ..services.scope import visible_form_keys
 
     forms = enabled_forms()
@@ -57,18 +62,27 @@ def extract_schema(db: Session, user) -> dict:
         forms = [f for f in forms if f["key"] in keys]
     out_forms = []
     for f in forms:
-        questions = db.scalars(
-            select(Question)
-            .where(Question.is_active.is_(True))
-            .where(Question.form_keys.like(f"%{f['key']}%"))
-            .order_by(Question.display_order, Question.id)
-        ).all()
+        if f["key"] == "acute":
+            items = [
+                {"id": f"a:{k}", "token": f"a:{k}", "text": acute_field_label(k)}
+                for k in acute_column_keys()
+            ]
+        else:
+            questions = db.scalars(
+                select(Question)
+                .where(Question.is_active.is_(True))
+                .where(Question.form_keys.like(f"%{f['key']}%"))
+                .order_by(Question.display_order, Question.id)
+            ).all()
+            items = [
+                {"id": q.id, "token": f"q:{q.id}", "text": q.text} for q in questions
+            ]
         out_forms.append(
             {
                 "key": f["key"],
                 "title": f["title"],
                 "short_title": f["short_title"],
-                "questions": [{"id": q.id, "text": q.text} for q in questions],
+                "questions": items,
             }
         )
     return {
@@ -78,21 +92,38 @@ def extract_schema(db: Session, user) -> dict:
 
 
 def _resolve_columns(db: Session, field_tokens: list[str], selected_forms: list[str]) -> list[dict]:
-    """تبدیل توکن‌های ستون («base:key» و «q:<id>») به تعریف ستون‌های خروجی.
+    """تبدیل توکن‌های ستون («base:key»، «q:<id>» و «a:<کلید فیلد حاد>») به تعریف ستون‌ها.
 
-    سؤال نامعتبر/غیرفعال نادیده گرفته می‌شود؛ سؤال بدون انتخاب ستون پایه هم
-    فقط اگر به یکی از فرم‌های انتخابی تعلق داشته باشد می‌آید.
+    سؤال/فیلد نامعتبر نادیده گرفته می‌شود؛ هر ستون فقط اگر به یکی از فرم‌های
+    انتخابی تعلق داشته باشد می‌آید.
     """
     columns: list[dict] = []
     seen_q: set[int] = set()
+    seen_a: set[str] = set()
     for token in field_tokens:
         token = str(token).strip()
         if not token:
             continue
         if token.startswith("base:"):
             key = token[5:]
-            if key in BASE_FIELD_KEYS and all(c["key"] != key for c in columns):
+            if key in BASE_FIELD_KEYS and all(c["key"] != key for c in columns if c["kind"] == "base"):
                 columns.append({"kind": "base", "key": key, "label": BASE_FIELD_LABELS[key]})
+        elif token.startswith("a:"):
+            key = token[2:]
+            if key in seen_a or key not in acute_column_keys():
+                continue
+            # فیلد حاد فقط وقتی فرم حاد جزو فرم‌های انتخابی است
+            if selected_forms and "acute" not in selected_forms:
+                continue
+            seen_a.add(key)
+            columns.append(
+                {
+                    "kind": "acute_field",
+                    "key": key,
+                    "label": acute_field_label(key),
+                    "form_key": "acute",
+                }
+            )
         elif token.startswith("q:"):
             try:
                 qid = int(token[2:])
@@ -121,11 +152,21 @@ def _resolve_columns(db: Session, field_tokens: list[str], selected_forms: list[
 
 
 def _default_columns(db: Session, selected_forms: list[str]) -> list[dict]:
-    """وقتی ستونی انتخاب نشده: همهٔ ستون‌های پایه + همهٔ سؤال‌های فرم‌های انتخابی."""
+    """وقتی ستونی انتخاب نشده: همهٔ ستون‌های پایه + همهٔ ستون‌های فرم‌های انتخابی."""
     columns: list[dict] = [
         {"kind": "base", "key": k, "label": l} for k, l in BASE_FIELDS
     ]
     if selected_forms:
+        if "acute" in selected_forms:
+            for k in acute_column_keys():
+                columns.append(
+                    {
+                        "kind": "acute_field",
+                        "key": k,
+                        "label": acute_field_label(k),
+                        "form_key": "acute",
+                    }
+                )
         q_rows = db.scalars(
             select(Question)
             .where(Question.is_active.is_(True))
@@ -246,10 +287,17 @@ def build_extract(
     for s in db.scalars(stmt).all()[:MAX_ROWS]:
         answers_by_id = {a.question_id: a.value_label for a in s.answers}
         answers_by_text = {a.question_text.strip(): a.value_label for a in s.answers if a.question_text}
+        acute_data = (
+            parse_acute_data(getattr(s, "acute_data", "") or "")
+            if (s.form_key or "") == "acute"
+            else {}
+        )
         row: list[str] = []
         for col in columns:
             if col["kind"] == "base":
                 row.append(_base_value(s, col["key"]))
+            elif col["kind"] == "acute_field":
+                row.append(acute_cell_value(acute_data, col["key"]) if acute_data else "")
             else:
                 val = answers_by_id.get(col["id"])
                 if val is None:
@@ -288,6 +336,8 @@ def build_extract_excel(db: Session, user, **kwargs) -> tuple[bytes, str]:
     for col in columns:
         if col["kind"] == "question":
             headers.append(f"[{form_short_title(col.get('form_key'))}] {col['label']}")
+        elif col["kind"] == "acute_field":
+            headers.append(f"[{form_short_title('acute')}] {col['label']}")
         else:
             headers.append(col["label"])
 

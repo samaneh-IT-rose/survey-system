@@ -74,11 +74,12 @@ chk "رکورد آذربایجان غربی ساخته شد" "$([ "$R_P2" != "ER
 chk "رکورد تهران ساخته شد" "$([ "$R_P8" != "ERR" ] && [ -n "$R_P8" ] && echo yes || echo no)" "yes"
 
 # ---------- ۳) کاربر استانی seed‌شده: فرناز غنی دل تکانلو (آذربایجان غربی) ----------
+# از نسخهٔ 1.13.0 رمز اولیه seed همه کاربران rose1234 است (تغییر اجباری در اولین ورود)
 CU=/tmp/v180_prov.txt; rm -f "$CU"
-LOC=$(curl -s -c "$CU" -o /dev/null -w "%{redirect_url}" -X POST "$B/login" --data "username=2755629169&password=2755629169")
-echo "$LOC" | grep -q "change-password" && chk "ورود کاربر seed + تغییر اجباری رمز" "yes" "yes" || chk "ورود کاربر seed + تغییر اجباری رمز" "no" "yes"
+LOC=$(curl -s -c "$CU" -o /dev/null -w "%{redirect_url}" -X POST "$B/login" --data "username=2755629169&password=rose1234")
+echo "$LOC" | grep -q "change-password" && chk "ورود کاربر seed + تغییر اجباری رمز (rose1234)" "yes" "yes" || chk "ورود کاربر seed + تغییر اجباری رمز (rose1234)" "no" "yes"
 curl -s -b "$CU" -c "$CU" -o /dev/null -X POST "$B/change-password" \
-  --data "current_password=2755629169&new_password=Pr#54321&new_password2=Pr#54321"
+  --data "current_password=rose1234&new_password=Pr#54321&new_password2=Pr#54321"
 
 curl -s -b "$CU" "$B/api/provinces" -o /tmp/v180_prov_list.json
 chk "کمبوباکس استان: فقط استان خودش" "$(J /tmp/v180_prov_list.json "print(d[0]['name'], len(d))")" "آذربایجان غربی 1"
@@ -114,6 +115,10 @@ chk "داشبورد: فقط استان خودش" "$(J /tmp/v180_dash.json "print
 # استخراج داده: فقط رکوردهای استان خودش
 curl -s -b "$CU" "$B/api/extract?forms=tel" -o /tmp/v180_ext.json
 chk "استخراج: فقط استان خودش" "$(J /tmp/v180_ext.json "print(d['total'])")" "2"
+# از نسخهٔ 1.13.0 نقش «مسئول اجرایی» به‌صورت پیش‌فرض دسترسی «خروجی اکسل» ندارد؛
+# برای آزمایش محدودیت استانیِ خروجی اکسل، مدیر همین دسترسی را موقتاً به او می‌دهد
+UID_P=$(curl -s -b "$CA" "$B/api/users" | $VPY -c "import json,sys; d=json.load(sys.stdin); print([u['id'] for u in d if u['username']=='2755629169'][0])")
+curl -s -b "$CA" -o /dev/null -X PATCH "$B/api/users/$UID_P" -H 'Content-Type: application/json' -d '{"permissions":["view","edit","print","export"]}'
 chk "اکسل استخراج → 200" "$(curl -s -b "$CU" -o /tmp/v180_ext.xlsx -w '%{http_code}' "$B/api/extract/excel?forms=tel")" "200"
 chk "اکسل استخراج: ردیف‌های فقط استان خودش" "$($VPY -c "
 from openpyxl import load_workbook

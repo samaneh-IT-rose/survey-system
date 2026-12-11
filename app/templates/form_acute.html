@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+{% block title %}{{ form.title }} — {{ app_title }}{% endblock %}
+{% block content %}
+<div data-page="form"></div>
+
+<div class="pagehead">
+  <div>
+    <h1 id="formTitle">ثبت {{ form.title }}</h1>
+    <div class="sub" id="editBadge"></div>
+  </div>
+  <a class="btn sm" href="{{ prefix }}/records">آرشیو فرم‌ها ←</a>
+</div>
+
+<form id="surveyForm" novalidate>
+  <section class="card">
+    <h2><span class="num">۱</span> اطلاعات فردی</h2>
+    <div class="grid">
+      <div class="field" id="f-first_name">
+        <label for="first_name">نام <span class="req">*</span></label>
+        <input id="first_name" name="first_name" type="text" maxlength="60" autocomplete="given-name" placeholder="مثلاً زهرا محمدی">
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-last_name">
+        <label for="last_name">نام خانوادگی <span class="req">*</span></label>
+        <input id="last_name" name="last_name" type="text" maxlength="60" autocomplete="family-name" placeholder="مثلاً احمدی">
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-age">
+        <label for="age">{{ acute_labels['age_label'] }}</label>
+        <input id="age" name="age" type="text" inputmode="numeric" maxlength="3" placeholder="مثلاً ۳۴">
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-national_code">
+        <label for="national_code">کد ملی <span class="req">*</span></label>
+        <input id="national_code" name="national_code" type="text" inputmode="numeric" maxlength="14" placeholder="مثلاً ۰۱۲۳۴۵۶۷۸۹">
+        <div class="hint">ارقام فارسی پذیرفته می‌شود؛ کد به‌صورت متن و با حفظ صفر ابتدایی ذخیره می‌شود.</div>
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-phone">
+        <label for="phone">شماره تماس <span class="req">*</span></label>
+        <input id="phone" name="phone" type="tel" inputmode="numeric" maxlength="14" placeholder="۰۹۱۲۱۲۳۴۵۶۷">
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-province_id">
+        <label for="province_id">استان <span class="req">*</span></label>
+        <select id="province_id" name="province_id">
+          <option value="">انتخاب استان…</option>
+        </select>
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-county_id">
+        <label for="county_id">شهرستان <span class="req">*</span></label>
+        <select id="county_id" name="county_id" disabled>
+          <option value="">ابتدا استان را انتخاب کنید…</option>
+        </select>
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-survey_date">
+        <label for="jy">تاریخ (شمسی) <span class="req">*</span></label>
+        <div class="datebox">
+          <select id="jy" aria-label="سال"></select>
+          <select id="jm" aria-label="ماه"></select>
+          <select id="jd" aria-label="روز"></select>
+          <button type="button" class="todaybtn" id="todayBtn">امروز</button>
+        </div>
+        <div class="hint">این تاریخ در کادر «تاریخ» سربرگ نسخهٔ چاپی می‌نشیند.</div>
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-address" style="grid-column: 1 / -1">
+        <label for="address">{{ acute_labels['address_label'] }}</label>
+        <textarea id="address" name="address" rows="2" maxlength="500" placeholder="نشانی کامل محل سکونت مراجع — اختیاری"></textarea>
+        <div class="err"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">۲</span> ارزیابی اولیه</h2>
+
+    <div class="field" id="f-risk_types">
+      <span class="grouplabel">نوع خطر:</span>
+      <div class="checkgrid">
+        {% for t in risk_types %}
+        <label class="tickline">
+          <input type="checkbox" name="risk_types" value="{{ t }}" id="risk-{{ loop.index }}">
+          <span>{{ t }}</span>
+        </label>
+        {% endfor %}
+        <label class="tickline">
+          <input type="checkbox" name="risk_types" value="سایر" id="risk-other-ck">
+          <span>سایر</span>
+        </label>
+      </div>
+      <div class="field" id="f-risk_other" style="margin-top:8px">
+        <label for="risk_other">توضیحات «سایر» در نوع خطر</label>
+        <input id="risk_other" name="risk_other" type="text" maxlength="300" placeholder="مثلاً توضیح مورد دیگر — اختیاری">
+        <div class="err"></div>
+      </div>
+      <div class="err"></div>
+    </div>
+
+    <div class="field" id="f-referral_types">
+      <span class="grouplabel">نوع ارجاع:</span>
+      <div class="checkgrid">
+        {% for t in referral_types %}
+        <label class="tickline">
+          <input type="checkbox" name="referral_types" value="{{ t }}" id="ref-{{ loop.index }}">
+          <span>{{ t }}</span>
+        </label>
+        {% endfor %}
+        <label class="tickline">
+          <input type="checkbox" name="referral_types" value="سایر" id="ref-other-ck">
+          <span>سایر</span>
+        </label>
+      </div>
+      <div class="field" id="f-referral_other" style="margin-top:8px">
+        <label for="referral_other">توضیحات «سایر» در نوع ارجاع</label>
+        <input id="referral_other" name="referral_other" type="text" maxlength="300" placeholder="مثلاً توضیح مورد دیگر — اختیاری">
+        <div class="err"></div>
+      </div>
+      <div class="err"></div>
+    </div>
+
+    <div class="field" id="f-severity">
+      <span class="grouplabel">شدت و فوریت:</span>
+      <div class="checkgrid">
+        {% for t in severity_levels %}
+        <label class="tickline">
+          <input type="checkbox" name="severity" value="{{ t }}" id="sev-{{ loop.index }}">
+          <span>{{ t }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="hint">تنها یکی از سه سطح قابل انتخاب است.</div>
+      <div class="err"></div>
+    </div>
+
+    <div class="field" id="f-current_danger" style="grid-column: 1 / -1">
+      <label for="current_danger">{{ acute_labels['current_danger'] }}</label>
+      <textarea id="current_danger" name="current_danger" rows="3" maxlength="1500"></textarea>
+      <div class="err"></div>
+    </div>
+
+    <div class="field" id="f-psych_disorders" style="grid-column: 1 / -1">
+      <label for="psych_disorders">۱. {{ acute_labels['psych_disorders'] }}</label>
+      <textarea id="psych_disorders" name="psych_disorders" rows="2" maxlength="1000"></textarea>
+      <div class="err"></div>
+    </div>
+    <div class="field" id="f-hospitalization" style="grid-column: 1 / -1">
+      <label for="hospitalization">۲. {{ acute_labels['hospitalization'] }}</label>
+      <textarea id="hospitalization" name="hospitalization" rows="2" maxlength="1000"></textarea>
+      <div class="err"></div>
+    </div>
+    <div class="field" id="f-suicide_attempt" style="grid-column: 1 / -1">
+      <label for="suicide_attempt">۳. {{ acute_labels['suicide_attempt'] }}</label>
+      <textarea id="suicide_attempt" name="suicide_attempt" rows="2" maxlength="1000"></textarea>
+      <div class="err"></div>
+    </div>
+    <div class="field" id="f-risk_factors" style="grid-column: 1 / -1">
+      <label for="risk_factors">{{ acute_labels['risk_factors'] }} (در صورت مرتبط بودن)</label>
+      <textarea id="risk_factors" name="risk_factors" rows="2" maxlength="1000"></textarea>
+      <div class="err"></div>
+    </div>
+    <div class="field" id="f-protective_factors" style="grid-column: 1 / -1">
+      <label for="protective_factors">{{ acute_labels['protective_factors'] }}</label>
+      <textarea id="protective_factors" name="protective_factors" rows="2" maxlength="1000"></textarea>
+      <div class="err"></div>
+    </div>
+    <div class="field" id="f-immediate_action" style="grid-column: 1 / -1">
+      <label for="immediate_action">{{ acute_labels['immediate_action'] }}</label>
+      <textarea id="immediate_action" name="immediate_action" rows="4" maxlength="1500"></textarea>
+      <div class="err"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">۳</span> اطلاعات ارجاع</h2>
+    <div class="grid">
+      <div class="field" id="f-notify_person" style="grid-column: 1 / -1">
+        <label for="notify_person">{{ acute_labels['notify_person'] }}</label>
+        <input id="notify_person" name="notify_person" type="text" maxlength="300">
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-referral_datetime" style="grid-column: 1 / -1">
+        <label for="referral_datetime">{{ acute_labels['referral_datetime'] }}</label>
+        <input id="referral_datetime" name="referral_datetime" type="text" maxlength="100" placeholder="مثلاً ۱۴۰۵/۰۸/۰۵ — ساعت ۱۴:۳۰">
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-referral_destination" style="grid-column: 1 / -1">
+        <label for="referral_destination">{{ acute_labels['referral_destination'] }}</label>
+        <input id="referral_destination" name="referral_destination" type="text" maxlength="300">
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-contact_result" style="grid-column: 1 / -1">
+        <label for="contact_result">{{ acute_labels['contact_result'] }}</label>
+        <textarea id="contact_result" name="contact_result" rows="5" maxlength="2000"></textarea>
+        <div class="err"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">۴</span> نظارت حرفه‌ای</h2>
+    <div class="grid">
+      <div class="field" id="f-supervisor_name">
+        <label for="supervisor_name">{{ form.supervisor_name_label }}</label>
+        <input id="supervisor_name" name="supervisor_name" type="text" maxlength="120">
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-supervisor_signature">
+        <label for="supervisor_signature">{{ form.supervisor_signature_label }}</label>
+        <input id="supervisor_signature" name="supervisor_signature" type="text" maxlength="255" placeholder="مثلاً نام مسئول اجرایی یا شرح امضا">
+        <div class="hint">برای چاپ در کادر امضا (اختیاری).</div>
+        <div class="err"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">۵</span> {{ form.criticism_label }}</h2>
+    <div class="grid">
+      <div class="field" id="f-criticism" style="grid-column: 1 / -1">
+        <label for="criticism">{{ form.criticism_label }}</label>
+        <textarea id="criticism" name="criticism" rows="4" maxlength="2000"
+                  placeholder="هر انتقاد یا پیشنهادی دربارهٔ خدمات ارائه‌شده — اختیاری"></textarea>
+        <div class="hint">اختیاری — حداکثر ۲۰۰۰ نویسه؛ همراه رکورد ذخیره می‌شود و در صفحهٔ «انتقادات و پیشنهادات» گزارش می‌شود.</div>
+        <div class="err"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card actions-card">
+    <div class="actions">
+      <button type="submit" class="btn primary" id="saveBtn">
+        <span class="icn">💾</span> ذخیره
+      </button>
+      <button type="button" class="btn danger" id="clearBtn">
+        <span class="icn">🧹</span> پاک‌کردن / فرم جدید
+      </button>
+      <button type="button" class="btn" id="faKbdBtn" data-fakbd aria-pressed="false"
+              title="اگر کیبورد رایانه فارسی نیست، حروف را با ماوس کلیک کنید">
+        <span class="icn">⌨</span> صفحه‌کلید فارسی
+      </button>
+      <span class="muted" id="saveState" aria-live="polite"></span>
+    </div>
+  </section>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.__BOOT__ = {
+  todayJalali: {{ today | tojson }},
+  years: {{ years | tojson }},
+  leapYears: {{ leap_years | tojson }},
+  formKey: {{ form.key | tojson }},
+  formTitle: {{ form.title | tojson }},
+  recordId: new URLSearchParams(location.search).get("id")
+};
+</script>
+<script src="{{ asset('static/js/form_acute.js') }}"></script>
+<script src="{{ asset('static/js/fa-keyboard.js') }}"></script>
+{% endblock %}

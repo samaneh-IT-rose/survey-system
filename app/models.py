@@ -20,10 +20,12 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .constants import (
+    ANALYTICS_SECTIONS,
     LAYER_LABELS,
     LAYER_PROVINCE,
     LEVEL_ADMIN,
     LEVEL_LABELS,
+    PROVINCE_GROUP_ROLES,
     ROLE_ADMIN,
     ROLE_LABELS,
     effective_permissions,
@@ -95,6 +97,73 @@ class ContactOption(Base):
     form_keys: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
 
+class AcuteOption(Base):
+    """گزینه‌های فرم مورد حاد حضوری — نسخهٔ 1.14.0.
+
+    تا نسخهٔ 1.13.0 فهرست «نوع خطر» و «نوع ارجاع» در کد ثابت بود؛ از این
+    نسخه در جدول ذخیره می‌شود تا از صفحهٔ «مدیریت الگو» (مدیر سامانه)
+    قابل ویرایش/افزودن/حذف باشد — مثل سؤال‌های بقیهٔ فرم‌ها.
+
+    kind = «risk» (نوع خطر) یا «referral» (نوع ارجاع)؛ گزینهٔ «سایر»
+    همیشه سر جایش است و بخشی از این جدول نیست.
+    رکوردهای قبلی متن انتخابی را مستقل نگه می‌دارند (مثل سؤال‌ها).
+    """
+
+    __tablename__ = "acute_options"
+    __table_args__ = (UniqueConstraint("kind", "text", name="uq_acute_option_kind_text"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class FormText(Base):
+    """متون و برچسب‌های قابل ویرایش هر فرم — نسخهٔ 1.15.0.
+
+    برچسب‌هایی که روی صفحهٔ ثبت و نسخهٔ چاپ فرم‌ها دیده می‌شوند (مثل
+    «نام و نام خانوادگی مسئول اجرایی»، «امضای مسئول اجرایی»، عنوان بخش
+    مشخصات، برچسب شماره تماس، برچسب تاریخ دریافت خدمت، عنوان بخش ۴،
+    برچسب نقاط قوت، برچسب انتقادات و پیشنهادات و برچسب فیلدهای متنی
+    فرم مورد حاد) از این جدول خوانده می‌شوند؛ اگر برای یک (فرم، نام)
+    ردیفی نباشد، مقدار پیش‌فرض کد استفاده می‌شود — پس هیچ چیز خراب نمی‌شود.
+
+    name کلید برچسب است (مثل supervisor_name_label) و value متن فعلی.
+    """
+
+    __tablename__ = "form_texts"
+    __table_args__ = (UniqueConstraint("form_key", "name", name="uq_form_text_form_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    form_key: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    value: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+
+
+class TemplateTombstone(Base):
+    """سنگ‌قبر الگو — نسخهٔ 1.15.1.
+
+    وقتی مدیر سامانه یک سؤال/وضعیت تماس/گزینهٔ فرم حاد را «حذف» می‌کند یا
+    «متن»ش را ویرایش می‌کند، متن قبلی اینجا ثبت می‌شود تا همگام‌سازیِ خودکار
+    (استارت برنامه و اسکریپت آپدیت) دیگر آن را بازسازی نکند.
+
+    پیش از این نسخه، ensure_form_templates در هر استارت سؤال‌های رسمی را
+    دوباره می‌ساخت/فعال می‌کرد و ترتیب را به‌هم می‌ریزد — نتیجه این بود که
+    ویرایش/حذف/غیرفعال‌سازیِ مدیر بعد از ری‌استارت از بین می‌رفت.
+
+    kind: «q» سؤال، «c» وضعیت تماس، یا kind گزینه‌های حاد (risk/referral/severity).
+    """
+
+    __tablename__ = "template_tombstones"
+    __table_args__ = (UniqueConstraint("kind", "text", name="uq_tombstone_kind_text"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 class Survey(Base):
     """رکورد اصلی هر فرم نظرسنجی."""
 
@@ -139,6 +208,9 @@ class Survey(Base):
     supervisor_signature: Mapped[str] = mapped_column(String(255), nullable=False, default="", server_default="")
     # انتقادات و پیشنهادات — بخش مشترک همهٔ فرم‌ها (نسخهٔ 1.9.0)
     criticism: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # دادهٔ اختصاصی فرم مورد حاد (نسخهٔ 1.11.0) — JSON شامل سن، نشانی، نوع خطر،
+    # نوع ارجاع، شدت و فوریت و فیلدهای متنی؛ برای بقیهٔ فرم‌ها رشتهٔ خالی
+    acute_data: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_now_tz
@@ -199,6 +271,9 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     username: Mapped[str] = mapped_column(String(60), unique=True, nullable=False, index=True)
     password_hash: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # نسخهٔ رمزشدهٔ بازیابی‌شدنی رمز — برای «نمایش رمز توسط مدیر» (نسخهٔ 1.17.0).
+    # خالی یعنی رمز پیش از این نسخه تنظیم شده و هنوز بازنشانی نشده است.
+    password_enc: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     full_name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="viewer")
     # سطح کاربری: admin (مدیر سامانه) یا user (کاربر سامانه)
@@ -228,12 +303,36 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now_tz)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    @property
+    def has_recoverable_password(self) -> bool:
+        """آیا رمزِ بازیابی‌شدنی ذخیره شده؟ (برای نمایش دکمه در جدول کاربران)"""
+        return bool(getattr(self, "password_enc", ""))
+
     # ---------- خصوصیات کمکی برای API و قالب‌ها ----------
 
     @property
     def is_admin_level(self) -> bool:
         """مدیر سامانه — همهٔ بخش‌ها؛ سازگار با کاربران قدیمی که فقط role دارند."""
         return self.level == LEVEL_ADMIN or self.role == ROLE_ADMIN
+
+    @property
+    def is_province_group(self) -> bool:
+        """گروه‌های استانی — مسئول اجرایی و مدیر کلینیک (نسخهٔ 1.14.0).
+
+        این دو نقش بخش‌های تحلیلی مرکزی (انتقادات/استخراج/داشبورد) را
+        نمی‌بینند؛ مدیر سامانه همیشه مستثنا است.
+        """
+        return self.role in PROVINCE_GROUP_ROLES and not self.is_admin_level
+
+    def can_access_section(self, key: str) -> bool:
+        """اجازهٔ ورود به یک بخش ناوبری — برای بخش‌های تحلیلی نسخهٔ 1.14.0.
+
+        کلیدهای شناخته‌شده: criticisms / extract / dashboard. کلیدهای دیگر
+        (یا فرم‌ها) بدون محدودیت هستند تا این متد در آینده هم بی‌ضرر بماند.
+        """
+        if key not in ANALYTICS_SECTIONS:
+            return True
+        return not self.is_province_group
 
     @property
     def role_label(self) -> str:
@@ -320,17 +419,45 @@ class ApiKey(Base):
 
     فقط هش SHA-256 کلید ذخیره می‌شود؛ کلید کامل فقط هنگام ساخت یک‌بار نمایش
     داده می‌شود.
+
+    نسخهٔ 1.17.0 (سند ممیزی — یافتهٔ بحرانی ۳-۱): ستون scopes محدودهٔ
+    مجاز هر کلید را مشخص می‌کند — «read_surveys» (فهرست/الگو)،
+    «read_details» (جزئیات رکورد)، «create_survey» (ثبت) و
+    «read_dashboard» (آمار). خالی یعنی همهٔ مجوزها (سازگاری کلیدهای قدیمی).
     """
 
     __tablename__ = "api_keys"
+
+    SCOPE_READ_SURVEYS = "read_surveys"
+    SCOPE_READ_DETAILS = "read_details"
+    SCOPE_CREATE_SURVEY = "create_survey"
+    SCOPE_READ_DASHBOARD = "read_dashboard"
+
+    SCOPE_LABELS: dict[str, str] = {
+        "read_surveys": "خواندن فهرست نظرسنجی‌ها و الگو",
+        "read_details": "مشاهدهٔ جزئیات هر رکورد",
+        "create_survey": "ثبت نظرسنجی جدید",
+        "read_dashboard": "مشاهدهٔ آمار داشبورد",
+    }
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     key_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     key_prefix: Mapped[str] = mapped_column(String(12), nullable=False, default="")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # محدودهٔ مجاز — CSV؛ خالی یعنی همهٔ مجوزها (کلیدهای قدیمی)
+    scopes: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now_tz)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def scope_keys(self) -> list[str]:
+        return [s.strip() for s in (self.scopes or "").split(",") if s.strip()]
+
+    def allows(self, scope: str) -> bool:
+        """کلیدِ بدون محدوده همه‌چیز؛ کلیدِ محدودشده فقط مجوزهای خودش."""
+        keys = self.scope_keys
+        return not keys or scope in keys
 
 
 class ActivityLog(Base):

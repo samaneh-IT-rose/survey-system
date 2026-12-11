@@ -15,6 +15,7 @@ from ..config import ORG_NAME
 from ..constants import RATING_LABELS
 from ..forms_registry import enabled_forms, form_short_title
 from ..models import ContactOption, Question, Survey
+from ..services.acute import acute_cell_value, acute_column_keys, acute_field_label, parse_acute_data
 from ..services.form_template import questions_for_form
 from ..utils.jalali import gdate_to_jalali_str, today_jalali_str
 
@@ -41,6 +42,9 @@ def _fetch_filtered(db: Session, filters: dict, user=None) -> list[Survey]:
     from ..services.scope import apply_record_scope
 
     stmt = select(Survey).order_by(Survey.survey_date.desc(), Survey.id.desc())
+    # خروجی تک‌رکورد (نسخهٔ 1.12.0)
+    if filters.get("id"):
+        stmt = stmt.where(Survey.id == int(filters["id"]))
     # قیدهای دسترسی کاربر (فقط داده‌های خودش + فرم‌های مجاز)
     if user is not None:
         stmt = apply_record_scope(stmt, user, db)
@@ -81,6 +85,20 @@ def _fetch_filtered(db: Session, filters: dict, user=None) -> list[Survey]:
     return list(db.scalars(stmt))
 
 
+def build_record_excel(db: Session, survey_id: int, user=None) -> tuple[bytes, str]:
+    """خروجی اکسل یک رکورد مشخص — همان قالب خروجی کلی، فقط یک سطر (نسخهٔ 1.12.0).
+
+    ستون‌ها فقط بلوک فرمِ همان رکورد را نشان می‌دهند و محدودهٔ دسترسی کاربر هم رعایت می‌شود.
+    """
+    s = db.get(Survey, survey_id)
+    if s is None:
+        raise LookupError("record not found")
+    filters = {"id": survey_id, "form": s.form_key}
+    content, _ = build_excel(db, filters, user=user)
+    filename = f"survey-{survey_id}-{today_jalali_str().replace('/', '-')}.xlsx"
+    return content, filename
+
+
 def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
     """ستون‌های سؤال به تفکیک فرم: هر فرم فعال بلوک سؤال‌های خودش را دارد و
     هر رکورد فقط در بلوک فرمِ خودش مقدار می‌گیرد (بقیه خالی می‌ماند).
@@ -100,6 +118,9 @@ def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
     form_questions: dict[str, list[Question]] = {
         f["key"]: questions_for_form(db, f["key"]) for f in forms
     }
+    # بلوک فیلدهای اختصاصی فرم مورد حاد (نسخهٔ 1.11.0) — این فرم جدول امتیاز ندارد
+    acute_visible = any(f["key"] == "acute" for f in forms)
+    acute_cols = acute_column_keys() if acute_visible else []
     rows = _fetch_filtered(db, filters, user=user)
 
     wb = Workbook()
@@ -111,7 +132,7 @@ def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
         "ردیف", "فرم", "نام", "نام خانوادگی", "کد ملی", "شماره تماس مراجع",
         "استان", "شهرستان", "تاریخ نظرسنجی (شمسی)", "وضعیت تماس",
         "مشاور", "نوع خدمت", "تاریخ دریافت خدمت (شمسی)",
-        "نقاط قوت مشاوره تلفنی", "پیشنهاد بهبود", "کارشناس نظارت حرفه‌ای",
+        "نقاط قوت مشاوره تلفنی", "پیشنهاد بهبود", "مسئول اجرایی",
         "انتقادات و پیشنهادات",
     ]
     # بلوک سؤال‌های هر فرم — سرستون با برچسب کوتاه فرم شروع می‌شود
@@ -120,6 +141,9 @@ def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
         for q in form_questions[f["key"]]:
             headers.append(f"{form_short_title(f['key'])} — سؤال {len(question_columns) + 1}: {q.text}")
             question_columns.append((f["key"], q.text))
+    headers += [
+        f"{form_short_title('acute')} — {acute_field_label(k)}" for k in acute_cols
+    ]
     headers += ["زمان ثبت (شمسی)"]
 
     # سطر عنوان گزارش
@@ -161,6 +185,10 @@ def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
                 values.append("")
             else:
                 values.append(answers_by_id.get(_qid_of(form_questions, fq_key, q_text)) or answers_by_text.get(q_text, ""))
+        # بلوک فرم مورد حاد — فقط رکوردهای همان فرم مقدار می‌گیرند
+        rec_acute = parse_acute_data(getattr(s, "acute_data", "") or "") if rec_form == "acute" else {}
+        for k in acute_cols:
+            values.append(acute_cell_value(rec_acute, k) if rec_form == "acute" else "")
         values += [
             gdate_to_jalali_str(s.created_at.date()) if s.created_at else "",
         ]
@@ -176,6 +204,8 @@ def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
         ws.column_dimensions[get_column_letter(col)].width = w
     for i in range(len(question_columns)):
         ws.column_dimensions[get_column_letter(len(base_widths) + i + 1)].width = 16
+    for i in range(len(acute_cols)):
+        ws.column_dimensions[get_column_letter(len(base_widths) + len(question_columns) + i + 1)].width = 18
     ws.column_dimensions[get_column_letter(len(headers))].width = 16
     ws.freeze_panes = "D3"
 

@@ -27,7 +27,7 @@ CT_IND=$(curl -s -b "$CA" "$B/api/template/contact-options?form=individual" | py
 
 echo "== 1) متادیتای نقش‌ها و دسترسی‌ها =="
 curl -s -b "$CA" "$B/api/users/meta" -o /tmp/rbac_meta.json
-chk "تعداد نقش‌ها = ۶" "6" "$(J /tmp/rbac_meta.json "print(len(d['roles']))")"
+chk "تعداد نقش‌ها = ۹ (سه گروه سازمانی + شش نقش)" "9" "$(J /tmp/rbac_meta.json "print(len(d['roles']))")"
 chk "تعداد سطوح کاربری = ۲" "2" "$(J /tmp/rbac_meta.json "print(len(d['levels']))")"
 chk "تعداد سطوح دسترسی = ۶" "6" "$(J /tmp/rbac_meta.json "print(len(d['permissions']))")"
 
@@ -79,7 +79,7 @@ from openpyxl import load_workbook
 wb = load_workbook('/tmp/rbac.xlsx')
 ws = wb.active
 heads = [c.value for c in ws[2]]
-need = ['مشاور', 'نوع خدمت', 'تاریخ دریافت خدمت (شمسی)', 'نقاط قوت مشاوره تلفنی', 'پیشنهاد بهبود', 'کارشناس نظارت حرفه‌ای']
+need = ['مشاور', 'نوع خدمت', 'تاریخ دریافت خدمت (شمسی)', 'نقاط قوت مشاوره تلفنی', 'پیشنهاد بهبود', 'مسئول اجرایی']
 missing = [h for h in need if h not in heads]
 print('  ✅ ستون‌های فیلدهای جدید در اکسل هست' if not missing else f'  ❌ ستون‌های جاافتاده: {missing}')"
 chk "گزارش‌گیر: کاربران → 403" "403" "$(curl -s -b /tmp/rbac_rep.txt "$B/api/users" -o /dev/null -w '%{http_code}')"

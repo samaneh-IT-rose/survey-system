@@ -1,16 +1,39 @@
 # ==============================================================
-#  Survey System - WINDOWS UPDATE SCRIPT  (v5 - foolproof)
+#  Survey System - WINDOWS UPDATE SCRIPT  (v6 - foolproof)
 #  Updates the app code on C:\survey-system.
 #  WITHOUT touching: database (data\), logs, venv, run-server.bat
 #
+#  WHAT IS NEW IN app v1.15.1 (template full control - the fix):
+#   - editing / deactivating / deleting / reordering questions of ALL
+#     forms now SURVIVES service restarts and future updates.
+#     (Before, the auto-sync brought back deleted questions, reverted
+#     edits into duplicates and deactivated the questions you added.)
+#   - the template dropdown now lists ALL forms, including the old
+#     disabled phone form (marked "(غیرفعال)").
+#   - template sync only ADDS genuinely missing official questions;
+#     everything you customized is left untouched.
+#  WHAT IS NEW IN app v1.15.0:
+#   - labels «مسئول اجرایی» everywhere, service-type dropdown in
+#     dashboard/records, criticisms section in the acute form, fixed
+#     login eye icon, full template management (delete + form texts),
+#     user delete button, «فرم‌ها» menu with نظرسنجی/پیگیری + 1605/نواتل.
+#  WHAT IS NEW IN v6 (vs v5):
+#   - step [7/7] seeds users with username = NATIONAL CODE and a
+#     SHARED initial password (rose1234) - forced change at first
+#     login. The role of each user is chosen AUTOMATICALLY from
+#     the Excel sheet name (مسئولین اجرایی / مدیران کلینیک / مشاوران).
+#   - new one-time step [7b]: resets the password of ALL existing
+#     normal users to rose1234 and assigns the three group roles
+#     based on each user's position. Runs ONCE (guarded by the
+#     marker file data\rose1234.done) so passwords users pick
+#     later are never reset again.
+#   - the login page no longer shows the version number; check
+#     http://127.0.0.1:3010/healthz instead.
 #  WHAT IS NEW IN v5 (vs v4):
 #   - step [7/7] seeds the official organization users from the
 #     bundled Excel (app\seed_data\users_seed.xlsx) AFTER the
 #     service has started. It is IDEMPOTENT: running it twice
 #     never creates duplicate users (existing ones are skipped).
-#     New users log in with their NATIONAL CODE as username AND
-#     password and are forced to change the password at first
-#     login. Each user is limited to their own province.
 #  WHAT IS NEW IN v4 (vs v3):
 #   - the form-template sync now runs AFTER the service has
 #     started (step [6]). The new DB columns (form_keys/form_key)
@@ -48,7 +71,7 @@ $APPDIR  = "C:\survey-system"
 $BACKEND = 3010
 
 Write-Host "==============================================" -ForegroundColor Cyan
-Write-Host " Survey System - Update from LOCAL ZIP (v5)"   -ForegroundColor Cyan
+Write-Host " Survey System - Update from LOCAL ZIP (v6)"   -ForegroundColor Cyan
 Write-Host "==============================================" -ForegroundColor Cyan
 
 function Stop-WithError($msg) {
@@ -231,17 +254,19 @@ if (-not $ok) {
     # ---------- 7) seed کاربران سازمانی از فایل رسمی اکسل (idempotent) ----------
     # فایل رسمی داخل ZIP است: app\seed_data\users_seed.xlsx (دو شیت:
     # مسئولین اجرایی + مدیران کلینیک). اجرای دوباره هیچ کاربر تکراری نمی‌سازد.
-    # نام کاربری و رمز اولیه هر کاربر = کد ملی (با تغییر اجباری در اولین ورود).
+    # نام کاربری هر کاربر = کد ملی؛ رمز اولیه همه = rose1234 (تغییر اجباری
+    # در اولین ورود)؛ نقش هر کاربر = خودکار بر اساس نام شیت اکسل (1.13.0).
     Write-Host ">> [7/7] Seeding organization users from the bundled Excel..."
     $seedXlsx = "$APPDIR\app\seed_data\users_seed.xlsx"
     if (Test-Path $py) {
         if (Test-Path $seedXlsx) {
             Push-Location $APPDIR
             $env:SURVEY_DATABASE_URL = "sqlite:///C:/survey-system/data/survey.db"
-            & $py -m app.seed_users --file "app\seed_data\users_seed.xlsx"
+            & $py -m app.seed_users --file "app\seed_data\users_seed.xlsx" --role auto --password-mode fixed --fixed-password rose1234
             Pop-Location
             Write-Host "   Users above are now in the system. Username = National ID," -ForegroundColor Green
-            Write-Host "   initial password = National ID (must be changed at first login)," -ForegroundColor Green
+            Write-Host "   initial password = rose1234 (must be changed at first login)," -ForegroundColor Green
+            Write-Host "   role comes from the Excel sheet (executive/clinic-manager/...)" -ForegroundColor Green
             Write-Host "   and every user sees ONLY their own province's records." -ForegroundColor Green
         } else {
             Write-Host "   users_seed.xlsx not found in this zip - skipping seed." -ForegroundColor Yellow
@@ -250,10 +275,38 @@ if (-not $ok) {
         Write-Host "   venv python not found - skipping user seed." -ForegroundColor Yellow
     }
 
+    # ---------- 7b) مهاجرت یک‌بارهٔ نسخهٔ 1.13.0: رمز rose1234 + نقش گروه‌ها ----------
+    # فقط یک‌بار اجرا می‌شود (نشانگر data\rose1234.done) تا رمزی که کاربران
+    # بعداً برای خودشان می‌سازند در به‌روزرسانی‌های بعدی خراب نشود.
+    Write-Host ">> [7b] One-time password reset + group roles (v1.13.0)..."
+    $roseMarker = "$APPDIR\data\rose1234.done"
+    if (Test-Path $py) {
+        if (Test-Path $roseMarker) {
+            Write-Host "   already done before - skipped (marker: data\rose1234.done)." -ForegroundColor Gray
+        } else {
+            Push-Location $APPDIR
+            $env:SURVEY_DATABASE_URL = "sqlite:///C:/survey-system/data/survey.db"
+            & $py -m app.rose_migrate --password rose1234
+            $ok = ($LASTEXITCODE -eq 0)
+            Pop-Location
+            if ($ok) {
+                New-Item -Path $roseMarker -ItemType File -Force | Out-Null
+                Write-Host "   All normal users now log in with rose1234 and pick a" -ForegroundColor Green
+                Write-Host "   new password right after. Admin password was NOT changed." -ForegroundColor Green
+            } else {
+                Write-Host "   WARNING: rose_migrate reported an error - run it manually:" -ForegroundColor Yellow
+                Write-Host "     cd C:\survey-system ; set SURVEY_DATABASE_URL=sqlite:///C:/survey-system/data/survey.db ; venv\Scripts\python -m app.rose_migrate" -ForegroundColor Yellow
+            }
+        }
+    } else {
+        Write-Host "   venv python not found - skipping one-time migration." -ForegroundColor Yellow
+    }
+
     Write-Host ""
     Write-Host "  NOW OPEN THE APP and press Ctrl+F5 on the login page:" -ForegroundColor Yellow
     Write-Host ("    http://127.0.0.1:" + $BACKEND + "/app/login") -ForegroundColor Yellow
-    Write-Host "  The footer of the login page shows the version number." -ForegroundColor Yellow
+    Write-Host "  The running version is shown by this URL (the login page no longer shows it):" -ForegroundColor Yellow
+    Write-Host ("    http://127.0.0.1:" + $BACKEND + "/healthz") -ForegroundColor Yellow
     Write-Host "  If you forgot a password, in PowerShell:" -ForegroundColor Gray
     Write-Host "    cd C:\survey-system" -ForegroundColor Gray
     Write-Host "    venv\Scripts\python scripts\reset_password.py --list" -ForegroundColor Gray

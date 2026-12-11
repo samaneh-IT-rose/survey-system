@@ -47,6 +47,9 @@ def province_scope_id(user: User | None, db: Session) -> int | None:
     - مدیر سامانه: همیشه بدون محدودیت
     - کاربر عادی بدون استان (province_name خالی): بدون محدودیت — همهٔ استان‌ها
     - کاربر عادی با استان: شناسهٔ استان هم‌نام در جدول provinces
+      (نسخهٔ 1.17.0: تطبیق نرم نام — «کهگیلویه و بویر احمد» و
+      «کهگیلویه و بویراحمد» و «سيستان» با «ي» عربی همه پیدا می‌شوند؛
+      علت اصلی «لیست شهرستانها باز نمیشه» و «فرم ذخیره نمیشود»)
     - اگر نام استان در جدول استان‌ها پیدا نشود: شناسهٔ ناممکن (‎-1‎) تا هیچ
       رکوردی فاش نشود — مدیر باید نام استان کاربر را اصلاح کند.
     """
@@ -55,7 +58,9 @@ def province_scope_id(user: User | None, db: Session) -> int | None:
     name = (user.province_name or "").strip()
     if not name:
         return None
-    prov = db.scalars(select(Province).where(Province.name == name)).first()
+    from .geo import find_province_by_name
+
+    prov = find_province_by_name(db, name)
     return prov.id if prov else -1
 
 

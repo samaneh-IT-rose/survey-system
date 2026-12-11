@@ -6,24 +6,26 @@
 <div class="pagehead">
   <div>
     <h1>مدیریت الگوی فرم</h1>
-    <div class="sub">ویرایش عنوان‌ها، متن پرسش‌ها و وضعیت‌های تماس (بخش ۸ سند) — به تفکیک فرم</div>
+    <div class="sub">ویرایش، حذف و افزودن سؤال‌ها، وضعیت‌های تماس، فهرست‌های فرم حاد و متون همهٔ فرم‌ها</div>
   </div>
   <div class="field" style="min-width:280px">
     <label for="formSelect">فرم مورد ویرایش</label>
     <select id="formSelect">
       {% for f in forms %}
-      <option value="{{ f.key }}">{{ f.title }}</option>
+      <option value="{{ f.key }}">{{ f.title }}{% if not f.enabled %} (غیرفعال){% endif %}</option>
       {% endfor %}
     </select>
   </div>
 </div>
 
 <div class="note">
+  از نسخهٔ 1.16.0 سؤال‌ها و وضعیت‌های تماس «هر فرم» ردیف مستقل خودش را دارد؛
+  ویرایش، حذف یا افزودن در یک فرم، فرم‌های دیگر را تغییر نمی‌دهد.
   پاسخ‌های ثبت‌شده، متن پرسش را به‌صورت مستقل نگه می‌دارند؛ ویرایش متن الگو،
   معنای پاسخ‌های قدیمی را تغییر نمی‌دهد. غیرفعال‌کردن یک سؤال فقط از فرم‌های جدید حذف می‌شود.
 </div>
 
-<section class="card">
+<section class="card" id="surveyCards">
   <h2>سؤال‌های جدول نظرسنجی</h2>
   <div id="qList"></div>
   <div class="addrow">
@@ -31,9 +33,14 @@
     <button class="btn primary" id="addQBtn">+ افزودن سؤال</button>
     <button class="btn" id="bulkQBtn">📋 جای‌گذاری گروهی سؤال‌ها</button>
   </div>
+  <div class="note" style="margin-top:8px">
+    کنار هر سؤال پنج دکمه هست: جابه‌جایی بالا/پایین، ویرایش متن، فعال/غیرفعال و
+    <b>حذف کامل</b> (🗑). اگر سؤال در رکوردهای ثبت‌شده پاسخ داشته باشد، حذف مجاز
+    نیست و فقط غیرفعال می‌شود تا پاسخ‌های قدیمی سالم بمانند.
+  </div>
 </section>
 
-<section class="card">
+<section class="card" id="contactsCard">
   <h2>وضعیت‌های تماس</h2>
   <div class="note" style="margin-top:0">
     اگر «نیازمند تکمیل جدول» فعال باشد، تکمیل همه سؤال‌ها برای آن وضعیت الزامی است؛
@@ -45,6 +52,51 @@
     <label class="switchline"><input type="checkbox" id="newCRequires" checked> نیازمند تکمیل جدول</label>
     <button class="btn primary" id="addCBtn">+ افزودن</button>
     <button class="btn" id="bulkCBtn">📋 جای‌گذاری گروهی وضعیت‌ها</button>
+  </div>
+</section>
+
+<section class="card" id="acuteCards" hidden>
+  <h2>فهرست‌های فرم مورد حاد حضوری</h2>
+  <div class="note" style="margin-top:0">
+    این فرم جدول امتیازدهی ندارد؛ به‌جای آن گزینه‌های «نوع خطر»، «نوع ارجاع»
+    و «شدت و فوریت» از همین‌جا قابل ویرایش، افزودن و حذف‌اند. گزینهٔ «سایر»
+    همیشه سر جایش است.
+    رکوردهای ثبت‌شده متن انتخابی خودشان را نگه می‌دارند و با تغییر فهرست بی‌معنا نمی‌شوند.
+  </div>
+
+  <h3 style="margin:10px 0 6px">نوع خطر</h3>
+  <div id="riskList"></div>
+  <div class="addrow">
+    <input type="text" id="newRisk" placeholder="گزینهٔ جدید نوع خطر…" maxlength="200">
+    <button class="btn primary" id="addRiskBtn">+ افزودن</button>
+  </div>
+
+  <h3 style="margin:14px 0 6px">نوع ارجاع</h3>
+  <div id="refList"></div>
+  <div class="addrow">
+    <input type="text" id="newRef" placeholder="گزینهٔ جدید نوع ارجاع…" maxlength="200">
+    <button class="btn primary" id="addRefBtn">+ افزودن</button>
+  </div>
+
+  <h3 style="margin:14px 0 6px">شدت و فوریت</h3>
+  <div id="sevList"></div>
+  <div class="addrow">
+    <input type="text" id="newSev" placeholder="سطح جدید شدت و فوریت…" maxlength="200">
+    <button class="btn primary" id="addSevBtn">+ افزودن</button>
+  </div>
+</section>
+
+<section class="card" id="textsCard">
+  <h2>متون و برچسب‌های فرم</h2>
+  <div class="note" style="margin-top:0">
+    نوشته‌های روی صفحهٔ ثبت و نسخهٔ چاپ همین فرم — مثل نام و امضای مسئول اجرایی،
+    عنوان بخش مشخصات، برچسب شماره تماس و تاریخ دریافت خدمت، عنوان بخش ۴ و
+    برچسب انتقادات و پیشنهادات (در فرم حاد: برچسب فیلدهای متنی).
+    اگر کادر را خالی بگذارید و ذخیره کنید، متن به پیش‌فرض اصلی برمی‌گردد.
+  </div>
+  <div id="textsList" class="textsgrid"></div>
+  <div class="actions" style="margin-top:10px">
+    <button class="btn primary" id="saveTextsBtn">💾 ذخیرهٔ متون این فرم</button>
   </div>
 </section>
 

@@ -104,7 +104,7 @@ bdi, .ltr { direction: ltr; unicode-bidi: isolate; }
   display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
 }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
-.brand img { height: 46px; width: auto; object-fit: contain; border-radius: 10px; }
+.brand img { height: 46px; width: auto; object-fit: contain; }
 .brand-name { font-weight: 700; font-size: 16px; line-height: 1.4; }
 .brand-name small { display: block; color: var(--muted); font-weight: 400; font-size: 11.5px; }
 
@@ -129,7 +129,9 @@ bdi, .ltr { direction: ltr; unicode-bidi: isolate; }
 .navdrop-caret { font-size: 10px; line-height: 1; transition: transform .15s ease; }
 .navdrop.open .navdrop-caret { transform: rotate(180deg); }
 .navdrop-menu {
-  position: absolute; top: calc(100% + 6px); inset-inline-start: 0;
+  position: absolute; top: calc(100% + 6px);
+  right: 0; /* fallback مرورگرهای قدیمی — نسخهٔ 1.17.0 */
+  inset-inline-start: 0;
   min-width: 260px; background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: 0 10px 28px rgba(15, 18, 30, .14);
   padding: 6px; display: none; z-index: 60;
@@ -144,6 +146,21 @@ bdi, .ltr { direction: ltr; unicode-bidi: isolate; }
   text-decoration: none; white-space: nowrap;
 }
 .navdrop-menu a:hover { background: var(--soft); color: var(--primary); }
+/* سرگروه‌های منوی «فرم‌ها» — بخش «نظرسنجی» و «پیگیری» (نسخهٔ 1.15.0) */
+.navdrop-group {
+  padding: 6px 12px 4px; margin-top: 4px;
+  font-size: 11px; font-weight: 700; letter-spacing: .2px;
+  color: var(--primary); opacity: .85;
+  border-top: 1px dashed var(--border);
+}
+.navdrop-group:first-child { border-top: none; margin-top: 0; }
+.navdrop-menu a + a, .navdrop-group + a { border-radius: var(--radius-sm); }
+/* کارت متون و برچسب‌های فرم — مدیریت الگو (نسخهٔ 1.15.0) */
+.textsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.textsgrid .field label { font-size: 12.5px; color: var(--muted); margin-bottom: 4px; display: block; }
+.textsgrid .field input { width: 100%; }
+.iconbtn.danger { color: #b91c1c; }
+.iconbtn.danger:hover { background: #fef2f2; }
 
 .themectrl { margin-inline-start: auto; display: flex; align-items: center; gap: 8px; }
 .swatches { display: flex; gap: 6px; }
@@ -236,7 +253,8 @@ html[data-mode="dark"] .field .err { color: #f87171; }
 }
 .tick input:checked { border-color: var(--primary); background: var(--primary); }
 .tick input:checked::after {
-  content: "✓"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  content: "✓"; position: absolute; top: 0; right: 0; bottom: 0; left: 0; /* fallback — مرورگرهای قدیمی inset را نمی‌شناسند */
+  inset: 0; display: flex; align-items: center; justify-content: center;
   color: var(--on-primary); font-size: 14px; font-weight: 700;
 }
 .tick input:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
@@ -350,7 +368,7 @@ html[data-mode="dark"] .badge.crit { color: #f9a8d4; background: #3b1026; }
 .addrow input:focus { border-color: var(--primary); border-style: solid; outline: none; box-shadow: 0 0 0 3px var(--ring); }
 
 /* ---------- توست ---------- */
-#toastArea { position: fixed; bottom: 18px; inset-inline-start: 18px; z-index: 90; display: flex; flex-direction: column; gap: 8px; }
+#toastArea { position: fixed; bottom: 18px; right: 18px; /* fallback — نسخهٔ 1.17.0 */ inset-inline-start: 18px; z-index: 90; display: flex; flex-direction: column; gap: 8px; }
 .toast {
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
   border-inline-start: 4px solid var(--primary); border-radius: 10px; padding: 11px 16px;
@@ -377,7 +395,7 @@ footer.sitefoot {
 .logincard { width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border);
   border-radius: 18px; padding: 32px 28px; box-shadow: var(--shadow, 0 10px 30px rgba(0,0,0,.08)); text-align: center; }
 /* لوگو عمودی است (گل رز + نوشته) — با contain کامل دیده می‌شود، نه بریده */
-.loginlogo { width: 76px; height: 100px; object-fit: contain; border-radius: 12px; }
+.loginlogo { width: 76px; height: 89px; object-fit: contain; }
 .logintitle { margin: 12px 0 2px; font-size: 20px; color: var(--primary); }
 .loginsub { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
 .loginerror { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 10px;
@@ -440,7 +458,7 @@ html[data-mode="dark"] .badge.off { background: #26303c; color: #9ca3af; }
 /* --- مودال --- */
 /* خاصیت hidden همیشه برنده باشد — باگ پنجرهٔ کاربران که بسته نمی‌شد */
 [hidden] { display: none !important; }
-.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex;
+.modal-backdrop { position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; background: rgba(15, 23, 42, .45); display: flex;
   align-items: center; justify-content: center; z-index: 60; padding: 16px; }
 .modal { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border);
   border-radius: 16px; padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,.2);
@@ -558,10 +576,18 @@ html[data-mode="dark"] .permchip.perm-export { background: #052e16; color: #86ef
    بدون کشیدگی؛ فیلدهای ورود داخل کادر صورتی تصویر جای می‌گیرند. */
 .loginframe {
   position: relative;
-  width: min(92vw, 470px, calc((100vh - 40px) * 1066 / 1475));
+  width: 470px;
+  max-width: 92vw;
+  height: 650px; /* fallback مرورگرهای قدیمی — نسخهٔ 1.17.0 */
   aspect-ratio: 1066 / 1475;
   background: url("../logo/login-frame.png") center / 100% 100% no-repeat;
   filter: drop-shadow(0 16px 36px rgba(186, 55, 109, .16));
+}
+@supports (aspect-ratio: 1066 / 1475) {
+  .loginframe {
+    height: auto;
+    width: min(92vw, 470px, calc((100vh - 40px) * 1066 / 1475));
+  }
 }
 .lf-inner {
   position: absolute;
@@ -569,8 +595,22 @@ html[data-mode="dark"] .permchip.perm-export { background: #052e16; color: #86ef
   display: flex; flex-direction: column; justify-content: center; gap: 9px;
   text-align: center;
 }
-.lf-brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 4px; }
-.lf-brand img { width: 42px; height: 42px; border-radius: 10px; object-fit: contain; background: #fff; }
+/* فاصلهٔ عمودی بدون gap برای مرورگرهای قدیمی — نسخهٔ 1.17.0 */
+.lf-inner > * + * { margin-top: 9px; }
+@supports (gap: 9px) {
+  .lf-inner > * + * { margin-top: 0; }
+}
+.lf-brand {
+  /* برند سه‌خطی وسط‌چین (نسخهٔ 1.13.0): لوگو در یک خط، «راه زندگی» و
+     «سامانه نظرسنجی» در دو خط بعدی — همه وسط‌چین داخل همان کادر */
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; margin-bottom: 4px; text-align: center;
+}
+.lf-brand img.lf-logoimg {
+  /* گردی کامل لوگو — نسخهٔ 1.14.0: بدون border-radius و بدون پس‌زمینه؛
+     خودِ تصویر شکلِ گردِ کامل دارد و نباید گوشه‌هایش با CSS بریده شود */
+  width: 46px; height: 54px; object-fit: contain; margin-bottom: 2px;
+}
 .lf-brandname { text-align: right; }
 .lf-org { font-weight: 800; font-size: 16px; color: var(--primary); line-height: 1.35; }
 .lf-app { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
@@ -580,6 +620,10 @@ html[data-mode="dark"] .permchip.perm-export { background: #052e16; color: #86ef
 html[data-mode="dark"] .lf-msg.err { background: #2a1414; color: #f87171; border-color: #7f2f2f; }
 html[data-mode="dark"] .lf-msg.ok { background: #12261a; color: #4ade80; border-color: #1e5c38; }
 .lf-fields { display: flex; flex-direction: column; gap: 9px; text-align: right; }
+.lf-fields > * + * { margin-top: 9px; } /* fallback gap برای مرورگرهای قدیمی — نسخهٔ 1.17.0 */
+@supports (gap: 9px) {
+  .lf-fields > * + * { margin-top: 0; }
+}
 .lf-fields label { display: block; }
 .lf-fields .flabel { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
 .lf-fields input {
@@ -599,15 +643,91 @@ html[data-mode="dark"] .lf-msg.ok { background: #12261a; color: #4ade80; border-
 @media (max-width: 380px) {
   .lf-fields input { font-size: 13px; padding: 9px 10px; }
   .lf-org { font-size: 14.5px; }
+  .lf-brand img.lf-logoimg { width: 40px; height: 47px; }
 }
 
 /* حالت فشردهٔ صفحهٔ ثبت‌نام (۴ فیلد) — جا شدن کامل داخل کادر، بدون افتادن روی سربرگ/مرز */
 .lf-inner.signup { top: 22.8%; bottom: 21.5%; gap: 7px; }
 .lf-inner.signup .lf-brand { margin-bottom: 0; }
-.lf-inner.signup .lf-brand img { width: 34px; height: 34px; border-radius: 8px; }
+.lf-inner.signup .lf-brand img.lf-logoimg { width: 38px; height: 44px; margin-bottom: 0; }
 .lf-inner.signup .lf-org { font-size: 14.5px; }
+.lf-inner.signup .lf-app { font-size: 10.5px; }
 .lf-inner.signup .lf-fields { gap: 7px; }
 .lf-inner.signup .flabel { margin-bottom: 3px; font-size: 12px; }
 .lf-inner.signup input { padding: 8px 11px; font-size: 13.5px; border-radius: 9px; }
 .lf-inner.signup .lf-submit { padding: 9px; font-size: 14px; margin-top: 1px; }
 .lf-note { font-size: 10.5px; color: var(--muted); line-height: 1.65; margin: 0; }
+
+/* ---------- فرم مورد حاد حضوری — گروه‌های چک‌باکس (نسخهٔ 1.11.0) ---------- */
+.grouplabel { display: block; font-size: 13px; font-weight: 700; margin-bottom: 8px; color: var(--text); }
+.checkgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 700px) { .checkgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 460px) { .checkgrid { grid-template-columns: 1fr; } }
+.checkgrid .tickline {
+  display: flex; align-items: center; gap: 9px; padding: 8px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; background: var(--bg);
+}
+.checkgrid .tickline:has(input:checked) { border-color: var(--primary); background: var(--soft); }
+
+/* ============================================================
+   نسخهٔ 1.17.0 — واکنش‌گرایی موبایل و دکمهٔ ذخیرهٔ همیشه‌دیدنی
+   شکایت کاربران: «در موبایل بعضی قسمت‌ها دیده نمی‌شود و مخصوصاً
+   دکمهٔ ذخیره پیدا نیست». راه‌حل:
+   ۱) نوار دکمه‌های ذخیره چسبان (sticky) در پایین صفحه — همیشه در دید؛
+   ۲) جدول نظرسنجی در موبایل فشرده و بدون لرزش صفحه؛
+   ۳) نوار بالا و فیلترها برای نمایشگرهای کوچک.
+   ============================================================ */
+
+/* نوار دکمه‌های ذخیره — چسبان به پایین صفحه */
+.actions-card {
+  position: sticky;
+  bottom: 10px;
+  z-index: 45;
+  box-shadow: 0 -6px 24px rgba(15, 18, 30, .18);
+  border-width: 2px;
+}
+.actions-card .actions { margin-top: 0; }
+
+/* موبایل — جدول نظرسنجی، کارت‌ها و نوار بالا */
+@media (max-width: 620px) {
+  .container { padding: 12px 10px 18px; }
+  .card { padding: 14px 12px; border-radius: 12px; }
+  .pagehead h1 { font-size: 17px; }
+
+  /* جدول نظرسنجی: فشرده ولی خوانا — تیک‌ها دایرهٔ لمسی بزرگ‌تر */
+  .tablewrap { -webkit-overflow-scrolling: touch; }
+  .qtable th, .qtable td { padding: 7px 4px; }
+  .qtable thead th { font-size: 11px; padding: 7px 3px; }
+  .qtable tbody th { font-size: 12.5px; width: 38%; }
+  .tick input { width: 26px; height: 26px; }
+
+  /* نوار بالا: فشرده‌تر، بدون پارگی */
+  .topbar-inner { padding: 8px 10px; gap: 8px; }
+  .brand img { height: 38px; }
+  .brand-name { font-size: 14px; }
+  .mainnav { gap: 2px; margin-inline-start: 0; }
+  .mainnav a { padding: 6px 10px; font-size: 12.5px; }
+  .swatches { display: none; } /* پالت رنگی در موبایل فضای ناوبری را می‌گرفت */
+  .themectrl { gap: 6px; }
+
+  /* نوار ذخیرهٔ چسبان: دکمهٔ ذخیره بزرگ‌تر برای لمس */
+  .actions-card { bottom: 8px; }
+  .actions .btn { padding: 11px 18px; }
+  .actions #saveBtn { flex: 1 1 auto; justify-content: center; }
+
+  /* مودال‌ها تمام‌عرض صفحه‌های کوچک */
+  .modal { max-width: 100%; padding: 16px; }
+  .modal-backdrop { padding: 8px; }
+}
+
+@media (max-width: 380px) {
+  .mainnav a { padding: 5px 8px; font-size: 12px; }
+  .qtable tbody th { font-size: 11.5px; }
+  .tick input { width: 24px; height: 24px; }
+}
+
+/* حالت شب نوار ذخیره — سایهٔ مناسب پس‌زمینهٔ تیره */
+html[data-mode="dark"] .actions-card { box-shadow: 0 -6px 24px rgba(0, 0, 0, .5); }
+.checkgrid .tickline input { accent-color: var(--primary); width: 17px; height: 17px; cursor: pointer; }
+.checkgrid .tickline span { font-size: 13.5px; }
+.checkgrid .tickline input:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }

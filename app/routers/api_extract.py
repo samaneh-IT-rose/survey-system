@@ -7,31 +7,49 @@
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
-from ..auth import api_require_perm
+from ..auth import api_require_perm, api_require_section
 from ..constants import PERM_EXPORT, PERM_VIEW
 from ..database import get_db
 from ..models import User
 from ..services.extract import build_extract, build_extract_excel, extract_schema
 from ..utils.activity import log_activity
 
-router = APIRouter(prefix="/api/extract", tags=["extract"])
+router = APIRouter(
+    prefix="/api/extract",
+    tags=["extract"],
+    # گروه‌های استانی (مسئول اجرایی/مدیر کلینیک) راه ندارند — نسخهٔ 1.14.0
+    dependencies=[Depends(api_require_section("extract"))],
+)
+
+
+def _flatten(raw: list[str] | None) -> list[str]:
+    """پارامترهای تکراری یا کاما-جدا را به فهرست یکنواخت تبدیل می‌کند.
+
+    صفحهٔ استخراج داده فیلدها را به‌صورت پارامتر تکراری («fields=a&fields=b»)
+    می‌فرستد؛ فراخوانی مستقیم API هم می‌تواند کاما-جدا باشد. هر دو سبک
+    پذیرفته می‌شود (رفع اشکال پیشین: فقط آخرین مقدار دیده می‌شد).
+    """
+    out: list[str] = []
+    for chunk in raw or []:
+        out.extend([f for f in str(chunk).split(",") if f.strip()])
+    return out
 
 
 def _params(
-    forms: str | None = None,
-    fields: str | None = None,
+    forms: list[str] | None = Query(None),
+    fields: list[str] | None = Query(None),
     q: str | None = None,
     province_id: int | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
 ) -> dict:
-    """پارس پارامترهای مشترک کوئری — فهرست‌ها با کاما جدا می‌شوند."""
+    """پارس پارامترهای مشترک کوئری — فهرست‌ها با کاما یا پارامتر تکراری."""
     return {
-        "forms": [f for f in (forms or "").split(",") if f.strip()],
-        "fields": [f for f in (fields or "").split(",") if f.strip()],
+        "forms": _flatten(forms),
+        "fields": _flatten(fields),
         "q": q,
         "province_id": province_id,
         "date_from": date_from,
@@ -46,8 +64,8 @@ def get_schema(user: User = Depends(api_require_perm(PERM_VIEW)), db: Session = 
 
 @router.get("")
 def extract_data(
-    forms: str | None = None,
-    fields: str | None = None,
+    forms: list[str] | None = Query(None),
+    fields: list[str] | None = Query(None),
     q: str | None = None,
     province_id: int | None = None,
     date_from: str | None = None,
@@ -61,8 +79,8 @@ def extract_data(
 @router.get("/excel")
 def extract_excel(
     request: Request,
-    forms: str | None = None,
-    fields: str | None = None,
+    forms: list[str] | None = Query(None),
+    fields: list[str] | None = Query(None),
     q: str | None = None,
     province_id: int | None = None,
     date_from: str | None = None,

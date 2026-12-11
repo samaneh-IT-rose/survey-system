@@ -30,13 +30,34 @@ LEVEL_LABELS: dict[str, str] = {
 }
 VALID_LEVELS = (LEVEL_ADMIN, LEVEL_USER)
 
-# ---------- نقش‌های کاربران (۶ نقش) ----------
-ROLE_ADMIN = "admin"           # مدیر — همه‌چیز
-ROLE_OPERATOR = "operator"     # کارشناس نظرسنجی — ثبت، ویرایش، چاپ و خروجی اکسل
-ROLE_DATA_ENTRY = "data_entry" # ورود داده — فقط ثبت و ویرایش و چاپ فرم‌ها
-ROLE_SUPERVISOR = "supervisor" # ناظر حرفه‌ای — ثبت و ویرایش و چاپ (امضای نظارت)
-ROLE_REPORTER = "reporter"     # گزارش‌گیر — مشاهده، چاپ و خروجی اکسل
-ROLE_VIEWER = "viewer"         # مشاهده‌گر — فقط خواندنی (داشبورد و آرشیو)
+# ---------- نقش‌های کاربران ----------
+ROLE_ADMIN = "admin"                 # مدیر — همه‌چیز
+ROLE_OPERATOR = "operator"           # کارشناس نظرسنجی — ثبت، ویرایش، چاپ و خروجی اکسل
+ROLE_DATA_ENTRY = "data_entry"       # ورود داده — فقط ثبت و ویرایش و چاپ فرم‌ها
+ROLE_SUPERVISOR = "supervisor"       # ناظر حرفه‌ای — ثبت و ویرایش و چاپ (امضای نظارت)
+ROLE_REPORTER = "reporter"           # گزارش‌گیر — مشاهده، چاپ و خروجی اکسل
+ROLE_VIEWER = "viewer"               # مشاهده‌گر — فقط خواندنی (داشبورد و آرشیو)
+
+# ---------- گروه‌های سازمانی (نسخهٔ 1.13.0) ----------
+# سه گروه اصلی سازمان — هر گروه یک نقش سیستمی با دسترسی‌های پیش‌فرض دارد و
+# مدیر بعداً می‌تواند از صفحهٔ «مدیریت نقش‌ها» یا فرم کاربر آن را تغییر دهد.
+# محدودیت استانی مستقل از نقش است و از ستون province_name کاربر می‌آید
+# (کاربر با استان فقط داده‌های استان خودش را می‌بیند و ثبت می‌کند).
+ROLE_EXEC_MANAGER = "exec_manager"     # مسئول اجرایی — همهٔ فرم‌ها، فقط استان خودش
+ROLE_CLINIC_MANAGER = "clinic_manager" # مدیر کلینیک — همهٔ فرم‌ها، فقط استان خودش
+ROLE_COUNSELOR = "counselor"           # مشاور — ثبت فرم، فقط داده‌های خودش
+
+# گروه‌های استانی (نسخهٔ 1.14.0) — این دو نقش بخش‌های تحلیلی مرکزی
+# («انتقادات و پیشنهادات»، «استخراج داده» و «داشبورد») را نمی‌بینند؛
+# منوی آن‌ها فقط «فرم‌های نظرسنجی» و «آرشیو فرم‌ها» است. مدیر سامانه
+# همیشه مستثنا است و بقیهٔ نقش‌ها بدون تغییر می‌مانند.
+PROVINCE_GROUP_ROLES: tuple[str, ...] = (ROLE_EXEC_MANAGER, ROLE_CLINIC_MANAGER)
+
+# کلید بخش‌های تحلیلی مشمول محدودیت بالا — در base.html و گاردها استفاده می‌شود
+ANALYTICS_SECTIONS: tuple[str, ...] = ("criticisms", "extract", "dashboard")
+
+# پیام رد شدن از بخش‌های تحلیلی برای گروه‌های استانی
+SECTION_DENY_MESSAGE = "این بخش برای نقش شما فعال نیست."
 
 ROLE_LABELS: dict[str, str] = {
     ROLE_ADMIN: "مدیر",
@@ -45,6 +66,9 @@ ROLE_LABELS: dict[str, str] = {
     ROLE_SUPERVISOR: "ناظر حرفه‌ای",
     ROLE_REPORTER: "گزارش‌گیر",
     ROLE_VIEWER: "مشاهده‌گر",
+    ROLE_EXEC_MANAGER: "مسئول اجرایی",
+    ROLE_CLINIC_MANAGER: "مدیر کلینیک",
+    ROLE_COUNSELOR: "مشاور",
 }
 
 # توضیح کوتاه هر نقش — در فهرست انتخاب نقشِ صفحهٔ مدیریت کاربران نشان داده می‌شود
@@ -55,6 +79,9 @@ ROLE_DESCRIPTIONS: dict[str, str] = {
     ROLE_SUPERVISOR: "ثبت و ویرایش فرم و چاپ (نظارت حرفه‌ای)",
     ROLE_REPORTER: "مشاهده، چاپ و خروجی اکسل (ثبت ندارد)",
     ROLE_VIEWER: "فقط مشاهدهٔ داشبورد و آرشیو",
+    ROLE_EXEC_MANAGER: "همهٔ فرم‌ها را می‌بیند و ثبت می‌کند — فقط داده‌های استان خودش",
+    ROLE_CLINIC_MANAGER: "همهٔ فرم‌ها را می‌بیند و ثبت می‌کند — فقط داده‌های استان خودش",
+    ROLE_COUNSELOR: "ثبت و ویرایش فرم — فقط داده‌های خودش",
 }
 
 VALID_ROLES = tuple(ROLE_LABELS.keys())
@@ -118,6 +145,11 @@ ROLE_DEFAULT_PERMS: dict[str, tuple[str, ...]] = {
     ROLE_SUPERVISOR: (PERM_VIEW, PERM_EDIT, PERM_PRINT),
     ROLE_REPORTER: (PERM_VIEW, PERM_PRINT, PERM_EXPORT),
     ROLE_VIEWER: (PERM_VIEW,),
+    # گروه‌های سازمانی — نسخهٔ 1.13.0 (محدودیت استانی از province_name کاربر
+    # جدا از نقش اعمال می‌شود؛ مشاور علاوه بر آن فقط داده‌های خودش را می‌بیند)
+    ROLE_EXEC_MANAGER: (PERM_VIEW, PERM_EDIT, PERM_PRINT),
+    ROLE_CLINIC_MANAGER: (PERM_VIEW, PERM_EDIT, PERM_PRINT),
+    ROLE_COUNSELOR: (PERM_VIEW, PERM_EDIT, PERM_PRINT, PERM_OWN_ONLY),
 }
 
 ALL_PERMISSIONS = (PERM_VIEW, PERM_EDIT, PERM_PRINT, PERM_EXPORT, PERM_DELETE, PERM_OWN_ONLY)

@@ -139,7 +139,7 @@
     <div class="grid">
       {% if form.has_strengths %}
       <div class="field" id="f-strengths" style="grid-column: 1 / -1">
-        <label for="strengths">نقاط قوت مشاوره تلفنی</label>
+        <label for="strengths">{{ form.strengths_label or "نقاط قوت" }}</label>
         <input id="strengths" name="strengths" type="text" maxlength="500">
         <div class="err"></div>
       </div>
@@ -160,12 +160,12 @@
       </div>
       {% endif %}
       <div class="field" id="f-supervisor_name">
-        <label for="supervisor_name">نام و نام خانوادگی کارشناس نظارت حرفه‌ای</label>
+        <label for="supervisor_name">{{ form.supervisor_name_label }}</label>
         <input id="supervisor_name" name="supervisor_name" type="text" maxlength="120">
         <div class="err"></div>
       </div>
       <div class="field" id="f-supervisor_signature">
-        <label for="supervisor_signature">امضای کارشناس نظارت حرفه‌ای</label>
+        <label for="supervisor_signature">{{ form.supervisor_signature_label }}</label>
         <input id="supervisor_signature" name="supervisor_signature" type="text" maxlength="255" placeholder="مثلاً نام کارشناس یا شرح امضا">
         <div class="hint">برای چاپ در کادر امضا (اختیاری).</div>
         <div class="err"></div>
@@ -174,10 +174,10 @@
   </section>
 
   <section class="card">
-    <h2><span class="num">۵</span> انتقادات و پیشنهادات</h2>
+    <h2><span class="num">۵</span> {{ form.criticism_label }}</h2>
     <div class="grid">
       <div class="field" id="f-criticism" style="grid-column: 1 / -1">
-        <label for="criticism">انتقادات و پیشنهادات</label>
+        <label for="criticism">{{ form.criticism_label }}</label>
         <textarea id="criticism" name="criticism" rows="4" maxlength="2000"
                   placeholder="هر انتقاد یا پیشنهادی دربارهٔ خدمات ارائه‌شده — اختیاری"></textarea>
         <div class="hint">اختیاری — حداکثر ۲۰۰۰ نویسه؛ همراه رکورد ذخیره می‌شود و در صفحهٔ «انتقادات و پیشنهادات» و خروجی اکسل گزارش می‌شود.</div>
@@ -186,7 +186,7 @@
     </div>
   </section>
 
-  <section class="card">
+  <section class="card actions-card">
     <div class="actions">
       <button type="submit" class="btn primary" id="saveBtn">
         <span class="icn">💾</span> ذخیره

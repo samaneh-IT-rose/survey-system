@@ -57,11 +57,11 @@
   </div>
   {% for fkey, qs in form_questions.items() %}
   <div class="field">
-    <span>سؤال‌های فرم «{{ forms | selectattr('key', 'equalto', fkey) | map(attribute='title') | join('') }}»</span>
+    <span>ستون‌های فرم «{{ forms | selectattr('key', 'equalto', fkey) | map(attribute='title') | join('') }}»</span>
     <div class="permsgrid" id="ex_q_{{ fkey }}">
       {% for q in qs %}
       <label class="permitem" title="{{ q.text }}">
-        <input type="checkbox" value="q:{{ q.id }}"> {{ q.text | truncate(48) }}
+        <input type="checkbox" value="{{ q.token }}"> {{ q.text | truncate(48) }}
       </label>
       {% endfor %}
     </div>

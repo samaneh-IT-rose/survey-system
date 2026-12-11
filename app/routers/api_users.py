@@ -29,6 +29,7 @@ from ..forms_registry import form_by_key
 from ..models import User
 from ..services.roles import role_default_perms, role_row, valid_role_keys
 from ..services.users_import import (
+    ROLE_AUTO,
     VALID_USERNAME_RE as _VALID_USERNAME,
     import_users_from_bytes,
     norm_digits as _norm_digits,
@@ -36,7 +37,7 @@ from ..services.users_import import (
     validate_forms_csv as _validate_forms_csv,
 )
 from ..utils.activity import log_activity
-from ..utils.security import hash_password
+from ..utils.security import decrypt_secret, store_user_password
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -104,6 +105,8 @@ def serialize_user(u: User) -> dict:
         "notes": u.notes,
         "is_active": u.is_active,
         "must_change_password": u.must_change_password,
+        # نسخهٔ 1.17.0 — آیا رمزِ بازیابی‌شدنی (قابل نمایش به مدیر) ذخیره شده؟
+        "has_password_enc": u.has_recoverable_password,
         "created_at": u.created_at.isoformat() if u.created_at else None,
         "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,
     }
@@ -217,7 +220,6 @@ def create_user(payload: dict, admin: User = Depends(api_admin), db: Session = D
         level=level,
         permissions=",".join(perms) if perms is not None else "",
         allowed_forms=",".join(allowed_forms) if allowed_forms is not None else "",
-        password_hash=hash_password(password),
         must_change_password=bool(payload.get("must_change_password", True)),
         national_id=profile.get("national_id", ""),
         province_name=profile.get("province_name", ""),
@@ -227,6 +229,7 @@ def create_user(payload: dict, admin: User = Depends(api_admin), db: Session = D
         department=profile.get("department", ""),
         notes=profile.get("notes", ""),
     )
+    store_user_password(user, password)
     db.add(user)
     db.commit()
     role_label = role_row(db, role).name if role_row(db, role) else role
@@ -311,7 +314,7 @@ def update_user(user_id: int, payload: dict, admin: User = Depends(api_admin), d
         password = str(payload["password"] or "")
         if len(password) < 6:
             raise HTTPException(422, detail={"message": "رمز عبور باید حداقل ۶ نویسه باشد."})
-        user.password_hash = hash_password(password)
+        store_user_password(user, password)
         user.must_change_password = True
         changes.append("بازنشانی رمز")
 
@@ -338,6 +341,69 @@ def update_user(user_id: int, payload: dict, admin: User = Depends(api_admin), d
     return {"message": "تغییرات کاربر ذخیره شد.", "record": serialize_user(user)}
 
 
+@router.delete("/{user_id}")
+def delete_user(user_id: int, admin: User = Depends(api_admin), db: Session = Depends(get_db)):
+    """حذف کامل کاربر — نسخهٔ 1.15.0 (به‌علاوهٔ فعال/غیرفعال قبلی).
+
+    محافظت‌ها:
+    - مدیر نمی‌تواند خودش را حذف کند؛
+    - آخرین مدیر سامانهٔ فعال قابل حذف نیست؛
+    - رکوردهای نظرسنجیِ ثبت‌شده توسط کاربر دست‌نخورده می‌مانند (created_by
+      ستون ساده است و حذف کاربر به رکوردها کاری ندارد؛ رکوردهای قدیمی برای
+      دیگران همچنان قابل مشاهده‌اند).
+    """
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, detail={"message": "کاربر یافت نشد."})
+    if user.id == admin.id:
+        raise HTTPException(422, detail={"message": "نمی‌توانید حساب خودتان را حذف کنید."})
+    if user.is_admin_level and user.is_active and _count_active_admins(db, exclude_id=user.id) == 0:
+        raise HTTPException(422, detail={"message": "آخرین مدیر سامانهٔ فعال قابل حذف نیست — اول یک مدیر دیگر بسازید."})
+    username = user.username
+    full_name = user.full_name
+    db.delete(user)
+    db.commit()
+    log_activity(db, None, admin, "user_delete", f"حذف کاربر {username} ({full_name})")
+    return {"message": f"کاربر «{username}» حذف شد."}
+
+
+@router.get("/{user_id}/password")
+def view_user_password(
+    user_id: int,
+    request: Request,
+    admin: User = Depends(api_admin),
+    db: Session = Depends(get_db),
+):
+    """نمایش رمز کاربر به مدیر سامانه — ویژگی درخواستی کارفرما (نسخهٔ 1.17.0).
+
+    فقط سطح «مدیر سامانه»؛ هر بار دیدن رمز در لاگ فعالیت ثبت می‌شود
+    (بدون نوشتن خود رمز در لاگ). اگر رمز پیش از این نسخه تنظیم شده و هنوز
+    بازنشانی نشده باشد، مقدار نامشخص برمی‌گردد — مدیر می‌تواند رمز جدید
+    بگذارد و بلافاصله آن را ببیند.
+    """
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, detail={"message": "کاربر یافت نشد."})
+    password = decrypt_secret(getattr(user, "password_enc", "") or "")
+    log_activity(
+        db, request, admin, "password_viewed",
+        f"مشاهدهٔ رمز کاربر {user.username} توسط مدیر",
+    )
+    if password is None:
+        return {
+            "user_id": user.id,
+            "username": user.username,
+            "password": None,
+            "message": "رمز این کاربر قابل نمایش نیست (پیش از این نسخه تنظیم شده یا تغییرکرده است). با «بازنشانی رمز» رمز جدید بگذارید تا نمایش داده شود.",
+        }
+    return {
+        "user_id": user.id,
+        "username": user.username,
+        "password": password,
+        "message": "",
+    }
+
+
 # ---------- ورود گروهی کاربران از فایل اکسل (نسخهٔ 1.7.0) ----------
 # منطق کامل در app/services/users_import.py — این endpoint فقط اعتبارسنجی
 # ورودی‌های مدیر، خواندن فایل و ثبت لاگ را انجام می‌دهد.
@@ -348,9 +414,9 @@ async def import_users_excel(
     request: Request,
     file: UploadFile = File(...),
     level: str = Form("user"),
-    role: str = Form("viewer"),
-    password_mode: str = Form("national_id"),
-    fixed_password: str = Form(""),
+    role: str = Form("auto"),
+    password_mode: str = Form("fixed"),
+    fixed_password: str = Form("rose1234"),
     allowed_forms: str = Form(""),
     admin: User = Depends(api_admin),
     db: Session = Depends(get_db),
@@ -358,7 +424,7 @@ async def import_users_excel(
     """ساخت گروهی کاربران از فایل اکسل — هر شیت یک گروه سازمانی (سمت = نام شیت)."""
     if level not in VALID_LEVELS:
         raise HTTPException(422, detail={"message": "سطح کاربری معتبر نیست."})
-    if role not in valid_role_keys(db):
+    if role != ROLE_AUTO and role not in valid_role_keys(db):
         raise HTTPException(422, detail={"message": "نقش معتبر نیست."})
     if password_mode == "fixed" and len(fixed_password.strip()) < 6:
         raise HTTPException(422, detail={"message": "رمز یکسان باید حداقل ۶ نویسه باشد."})

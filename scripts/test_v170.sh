@@ -106,7 +106,8 @@ for FK in tel individual group; do
 done
 
 curl -s -b "$CA" "$B/api/extract/schema" -o /tmp/v170_schema.json
-chk "schema مدیر: هر سه فرم" "$(J /tmp/v170_schema.json "print(len(d['forms']))")" "3"
+# از نسخهٔ 1.11.0 سامانه چهار فرم دارد (تلفنی/فردی/گروهی/مورد حاد حضوری)
+chk "schema مدیر: هر چهار فرم" "$(J /tmp/v170_schema.json "print(len(d['forms']))")" "4"
 # نسخهٔ 1.9.0: فیلد پایهٔ «انتقادات و پیشنهادات» به ستون‌های پایه اضافه شد (۱۵ ستون)
 chk "schema: ستون‌های پایه" "$(J /tmp/v170_schema.json "print(len(d['base_fields']))")" "15"
 

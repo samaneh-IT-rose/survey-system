@@ -32,6 +32,19 @@ from .api_surveys import serialize_survey
 router = APIRouter(prefix="/api/v1", tags=["web-service-v1"])
 
 
+def require_scope(key: ApiKey, scope: str) -> None:
+    """کنترل محدودهٔ مجاز کلید — سند ممیزی، یافتهٔ بحرانی ۳-۱ (نسخهٔ 1.17.0).
+
+    کلیدِ بدون scopes همهٔ مجوزها را دارد (سازگاری کلیدهای قدیمی)؛ کلیدِ
+    محدودشده فقط عملیات‌های تیک‌خورده در پنل «کلیدهای API» را انجام می‌دهد.
+    """
+    if not key.allows(scope):
+        raise HTTPException(
+            status_code=403,
+            detail={"message": f"این کلید وب‌سرویس مجوز «{scope}» ندارد. از پنل کلیدهای API محدودهٔ کلید را تنظیم کنید."},
+        )
+
+
 def current_api_key(
     db: Session = Depends(get_db),
     x_api_key: str | None = Header(default=None, alias="X-API-Key"),
@@ -53,6 +66,7 @@ def current_api_key(
 
 @router.get("/template")
 def v1_template(key: ApiKey = Depends(current_api_key), db: Session = Depends(get_db)):
+    require_scope(key, ApiKey.SCOPE_READ_SURVEYS)
     questions = db.scalars(
         select(Question).where(Question.is_active.is_(True)).order_by(Question.display_order, Question.id)
     ).all()
@@ -81,6 +95,7 @@ def v1_list_surveys(
     key: ApiKey = Depends(current_api_key),
     db: Session = Depends(get_db),
 ):
+    require_scope(key, ApiKey.SCOPE_READ_SURVEYS)
     per_page = max(1, min(per_page, 100))
     page = max(1, page)
 
@@ -127,6 +142,7 @@ def v1_list_surveys(
 
 @router.get("/surveys/{survey_id}")
 def v1_get_survey(survey_id: int, key: ApiKey = Depends(current_api_key), db: Session = Depends(get_db)):
+    require_scope(key, ApiKey.SCOPE_READ_DETAILS)
     s = db.get(Survey, survey_id)
     if s is None:
         raise HTTPException(404, detail={"message": "رکورد یافت نشد."})
@@ -135,12 +151,14 @@ def v1_get_survey(survey_id: int, key: ApiKey = Depends(current_api_key), db: Se
 
 @router.post("/surveys")
 def v1_create_survey(payload: dict, key: ApiKey = Depends(current_api_key), db: Session = Depends(get_db)):
+    require_scope(key, ApiKey.SCOPE_CREATE_SURVEY)
     clean, errors = validate_survey_payload(db, payload)
     if errors:
         raise HTTPException(status_code=422, detail={"message": "اطلاعات فرم معتبر نیست.", "errors": errors})
 
     from ..models import SurveyAnswer
     from ..constants import RATING_LABEL_TO_SCORE
+    from ..services.acute import acute_data_to_json
     from sqlalchemy import delete as sa_delete
 
     survey = Survey(
@@ -153,6 +171,10 @@ def v1_create_survey(payload: dict, key: ApiKey = Depends(current_api_key), db: 
         survey_date=clean["survey_date"],
         contact_option_id=clean["contact_option_id"],
         form_key=clean["form_key"],
+        # فرم مورد حاد — JSON داده‌های اختصاصی (برای بقیهٔ فرم‌ها خالی)
+        acute_data=(
+            acute_data_to_json(clean["acute_data"]) if clean.get("acute_data") is not None else ""
+        ),
     )
     db.add(survey)
     db.flush()
@@ -191,4 +213,5 @@ def v1_dashboard(
     key: ApiKey = Depends(current_api_key),
     db: Session = Depends(get_db),
 ):
+    require_scope(key, ApiKey.SCOPE_READ_DASHBOARD)
     return build_dashboard(db, province_id=province_id, date_from=date_from, date_to=date_to)

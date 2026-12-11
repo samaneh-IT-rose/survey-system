@@ -18,20 +18,38 @@
         {% if user and user.has_perm('edit') %}
         <div class="navdrop" id="navFormsDrop">
           <button type="button" class="navdrop-btn" data-nav="form" aria-haspopup="true" aria-expanded="false">
-            فرم‌های نظرسنجی<span class="navdrop-caret" aria-hidden="true">▾</span>
+            فرم‌ها<span class="navdrop-caret" aria-hidden="true">▾</span>
           </button>
           <div class="navdrop-menu">
-            {% for f in forms %}
+            {# منوی «فرم‌ها» با دو بخش — نسخهٔ 1.15.0:
+               فرم‌هایی که «حاد» در عنوانشان است → بخش «پیگیری»؛ بقیه → «نظرسنجی»
+               (گروه‌بندی در pages.py::_ctx محاسبه می‌شود) #}
+            {% if survey_forms %}
+            <div class="navdrop-group">نظرسنجی</div>
+            {% for f in survey_forms %}
             <a href="{{ prefix }}{{ f.url }}" title="{{ f.title }}">{{ f.title }}</a>
             {% endfor %}
+            {% endif %}
+            {% if followup_forms %}
+            <div class="navdrop-group">پیگیری</div>
+            {% for f in followup_forms %}
+            <a href="{{ prefix }}{{ f.url }}" title="{{ f.title }}">{{ f.title }}</a>
+            {% endfor %}
+            {% endif %}
           </div>
         </div>
         {% endif %}
         {% if user and user.has_perm('view') %}
         <a href="{{ prefix }}/records" data-nav="records">آرشیو فرم‌ها</a>
+        {% if user.can_access_section('criticisms') %}
         <a href="{{ prefix }}/criticisms" data-nav="criticisms">انتقادات و پیشنهادات</a>
+        {% endif %}
+        {% if user.can_access_section('extract') %}
         <a href="{{ prefix }}/extract" data-nav="extract">استخراج داده</a>
+        {% endif %}
+        {% if user.can_access_section('dashboard') %}
         <a href="{{ prefix }}/dashboard" data-nav="dashboard">داشبورد</a>
+        {% endif %}
         {% endif %}
         {% if user and user.is_admin_level %}
         <a href="{{ prefix }}/template" data-nav="template">مدیریت الگو</a>

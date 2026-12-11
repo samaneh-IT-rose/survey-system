@@ -1,20 +1,22 @@
-# وابستگی‌های سامانه فرم نظرسنجی — نسخه‌های آزموده‌شده
+# وابستگی‌های سامانه فرم نظرسنجی — نسخه‌های آزموده‌شده و قفل‌شده (نسخهٔ 1.17.0)
 # نصب: pip install -r requirements.txt
+# (قفل نسخه — یافتهٔ سند ممیزی بخش «نسخه‌بندی وابستگی‌ها»؛ همین نسخه‌ها در
+#  مجموعهٔ آزمون کامل ۹۴ موردی سبز شده‌اند)
 
 # بک‌اند
-fastapi>=0.115
-uvicorn>=0.32
-SQLAlchemy>=2.0
-psycopg2-binary>=2.9
-Jinja2>=3.1
-python-multipart>=0.0.17
+fastapi==0.165.0
+uvicorn==0.54.0
+SQLAlchemy==2.1.9
+psycopg2-binary==2.9.13
+Jinja2==3.1.6
+python-multipart==0.0.34
 tzdata>=2024.2          # بانک منطقه‌های زمانی — لازم برای ویندوز (Asia/Tehran)
 
 # خروجی اکسل
-openpyxl>=3.1
+openpyxl==3.1.5
 
 # تولید PDF (رندر نمای چاپ با Chromium)
-playwright>=1.49
+playwright==1.65.2
 
 # ابزار آزمون (اختیاری)
-jdatetime>=5.0
+jdatetime==6.1.1
