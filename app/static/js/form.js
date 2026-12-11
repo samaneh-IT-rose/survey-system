@@ -67,40 +67,42 @@
     $(prefix + "d").value = "";
   }
 
-  /* ---------- استان و شهرستان ---------- */
-  async function loadProvinces(selectedId) {
-    var provinces = await window.S.fetchJSON(API("/provinces"));
-    var sel = $("province_id");
-    provinces.forEach(function (p) {
-      var o = document.createElement("option");
-      o.value = p.id; o.textContent = p.name;
-      sel.appendChild(o);
+  /* ---------- استان و شهرستان — بدون async/await (مرورگرهای قدیمی) ---------- */
+  function loadProvinces(selectedId) {
+    return window.S.fetchJSON(API("/provinces")).then(function (provinces) {
+      var sel = $("province_id");
+      provinces.forEach(function (p) {
+        var o = document.createElement("option");
+        o.value = p.id; o.textContent = p.name;
+        sel.appendChild(o);
+      });
+      if (selectedId) sel.value = selectedId;
+      // کاربرِ دارای محدودیت استانی (نسخهٔ 1.8.0): سرور فقط استان خودش را می‌فرستد —
+      // اگر انتخاب‌شده‌ای نبود، همان استان تنها به‌صورت خودکار انتخاب می‌شود
+      if (!selectedId && provinces.length === 1) {
+        sel.value = provinces[0].id;
+        return loadCounties(provinces[0].id);
+      }
     });
-    if (selectedId) sel.value = selectedId;
-    // کاربرِ دارای محدودیت استانی (نسخهٔ 1.8.0): سرور فقط استان خودش را می‌فرستد —
-    // اگر انتخاب‌شده‌ای نبود، همان استان تنها به‌صورت خودکار انتخاب می‌شود
-    if (!selectedId && provinces.length === 1) {
-      sel.value = provinces[0].id;
-      await loadCounties(provinces[0].id);
-    }
   }
 
-  async function loadCounties(provinceId, selectedId) {
+  function loadCounties(provinceId, selectedId) {
     var sel = $("county_id");
     sel.innerHTML = "";
     var ph = document.createElement("option");
     ph.value = "";
     ph.textContent = provinceId ? "انتخاب شهرستان…" : "ابتدا استان را انتخاب کنید…";
     sel.appendChild(ph);
-    if (!provinceId) { sel.disabled = true; return; }
+    if (!provinceId) { sel.disabled = true; return Promise.resolve(); }
     sel.disabled = false;
-    var counties = await window.S.fetchJSON(API("/counties?province_id=" + provinceId));
-    counties.forEach(function (c) {
-      var o = document.createElement("option");
-      o.value = c.id; o.textContent = c.name;
-      sel.appendChild(o);
+    return window.S.fetchJSON(API("/counties?province_id=" + provinceId)).then(function (counties) {
+      counties.forEach(function (c) {
+        var o = document.createElement("option");
+        o.value = c.id; o.textContent = c.name;
+        sel.appendChild(o);
+      });
+      if (selectedId) sel.value = selectedId;
     });
-    if (selectedId) sel.value = selectedId;
   }
 
   /* ---------- وضعیت تماس و قفل جدول ---------- */
@@ -131,13 +133,23 @@
   }
   function showErrors(errors) {
     clearErrors();
+    var firstBox = null;
     Object.keys(errors || {}).forEach(function (key) {
       var box = $("f-" + key);
       if (!box) return;
       box.classList.add("invalid");
       var err = box.querySelector(".err");
       if (err) err.textContent = errors[key];
+      if (!firstBox) firstBox = box;
     });
+    // نسخهٔ 1.17.0: رفتن به اولین فیلد خطادار — روی موبایل خطاها پایین صفحه
+    // دیده نمی‌شد و کاربر فکر می‌کرد «فرم ذخیره نمی‌شود» بدون دانستن علت
+    if (firstBox) {
+      try { firstBox.scrollIntoView({ behavior: "smooth", block: "center" }); }
+      catch (e) { try { firstBox.scrollIntoView(true); } catch (e2) { /* قدیمی */ } }
+      var input = firstBox.querySelector("input, select, textarea");
+      if (input) { try { input.focus(); } catch (e) { /* قدیمی */ } }
+    }
   }
   function setFieldError(key, msg) { showErrors({}); showErrors((function () { var e = {}; e[key] = msg; return e; })()); }
 
@@ -249,9 +261,8 @@
     refreshRatingLock();
   }
 
-  async function loadRecord(id) {
-    try {
-      var rec = await window.S.fetchJSON(API("/surveys/" + id));
+  function loadRecord(id) {
+    return window.S.fetchJSON(API("/surveys/" + id)).then(function (rec) {
       /* رکورد متعلق به فرم دیگری است — به صفحهٔ ثبت همان فرم می‌رویم */
       if (boot.formKey && rec.form_key && rec.form_key !== boot.formKey) {
         window.location.replace((window.__PREFIX__ || "/app") + "/form/" + rec.form_key + "?id=" + rec.id);
@@ -261,9 +272,9 @@
       recordId = rec.id;
       $("formTitle").textContent = "ویرایش " + (boot.formTitle || "فرم نظرسنجی") + " — رکورد " + window.S.faNum(rec.id);
       $("editBadge").innerHTML = "در حال ویرایش رکورد شماره <bdi>" + rec.id + "</bdi>؛ پس از ذخیره، تغییرات جایگزین می‌شود.";
-    } catch (e) {
+    }).catch(function (e) {
       window.S.toast(e.message, "err");
-    }
+    });
   }
 
   function resetForm() {
@@ -282,7 +293,7 @@
     window.history.replaceState(null, "", window.location.pathname);
   }
 
-  $("surveyForm").addEventListener("submit", async function (ev) {
+  $("surveyForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
     clearErrors();
     var errs = validateClient();
@@ -295,18 +306,18 @@
     btn.disabled = true;               // جلوگیری از ارسال تکراری
     $("saveState").textContent = "در حال ذخیره…";
     var payload = collect();
-    try {
-      var res = recordId
-        ? await window.S.fetchJSON(API("/surveys/" + recordId), {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-          })
-        : await window.S.fetchJSON(API("/surveys"), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-          });
+    var req = recordId
+      ? window.S.fetchJSON(API("/surveys/" + recordId), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        })
+      : window.S.fetchJSON(API("/surveys"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+    req.then(function (res) {
       dirty = false;
       window.S.toast(res.message + " (شناسه رکورد: " + res.id + ")", "ok");
       $("saveState").textContent = "";
@@ -317,14 +328,14 @@
         $("formTitle").textContent = "ویرایش فرم نظرسنجی — رکورد " + window.S.faNum(res.id);
         $("editBadge").innerHTML = "رکورد جدید با شناسه <bdi>" + res.id + "</bdi> ذخیره شد؛ می‌توانید ویرایش یا چاپ کنید:";
       }
-    } catch (e) {
+    }).catch(function (e) {
       // در خطای شبکه یا دیتابیس، اطلاعات فرم باقی می‌ماند و امکان تلاش مجدد هست
       showErrors(e.errors || {});
       window.S.toast(e.message, "err");
       $("saveState").textContent = "";
-    } finally {
+    }).then(function () {
       btn.disabled = false;
-    }
+    });
   });
 
   $("clearBtn").addEventListener("click", function () {
@@ -337,8 +348,8 @@
     if (dirty) { ev.preventDefault(); ev.returnValue = ""; }
   });
 
-  /* ---------- شروع ---------- */
-  document.addEventListener("DOMContentLoaded", async function () {
+  /* ---------- شروع — بدون async/await (مرورگرهای قدیمی) ---------- */
+  document.addEventListener("DOMContentLoaded", function () {
     fillYearSelect("j");
     fillMonthSelect("j");
     fillDaySelect("j");
@@ -348,42 +359,44 @@
     var t = boot.todayJalali || "";
     if (t) setDateStr(t, "j");
 
-    await loadProvinces();
+    loadProvinces().then(function () {
+      $("province_id").addEventListener("change", function () {
+        loadCounties(this.value || null);
+        // با تغییر استان، شهرستان قبلیِ نامرتبط پاک می‌شود
+      });
+      ["jy", "jm"].forEach(function (id) {
+        $(id).addEventListener("change", function () { fillDaySelect("j"); });
+      });
+      ["sy", "sm"].forEach(function (id) {
+        $(id).addEventListener("change", function () { fillDaySelect("s", "روز…"); });
+      });
+      $("todayBtn").addEventListener("click", function () { setDateStr(boot.todayJalali, "j"); });
+      $("svcClearBtn").addEventListener("click", function () { clearDate("s"); });
 
-    $("province_id").addEventListener("change", function () {
-      loadCounties(this.value || null);
-      // با تغییر استان، شهرستان قبلیِ نامرتبط پاک می‌شود
-    });
-    ["jy", "jm"].forEach(function (id) {
-      $(id).addEventListener("change", function () { fillDaySelect("j"); });
-    });
-    ["sy", "sm"].forEach(function (id) {
-      $(id).addEventListener("change", function () { fillDaySelect("s", "روز…"); });
-    });
-    $("todayBtn").addEventListener("click", function () { setDateStr(boot.todayJalali, "j"); });
-    $("svcClearBtn").addEventListener("click", function () { clearDate("s"); });
+      // اعتبارسنجی زندهٔ کد ملی با الگوریتم اصلاح‌شده (بلافاصله پس از خروج از فیلد)
+      $("national_code").addEventListener("change", function () {
+        var code = window.S.toEnDigits(this.value).trim();
+        var box = $("f-national_code");
+        var err = box.querySelector(".err");
+        if (!code) { box.classList.remove("invalid"); if (err) err.textContent = ""; return; }
+        if (!/^[0-9]{8,10}$/.test(code) || !window.S.checkCodeMeli(code)) {
+          box.classList.add("invalid");
+          if (err) err.textContent = "کد ملی معتبر نیست؛ رقم کنترل (رقم آخر) با سایر ارقام همخوان نیست.";
+        } else {
+          box.classList.remove("invalid");
+          if (err) err.textContent = "";
+        }
+      });
+      document.querySelectorAll('input[name="contact_option_id"]').forEach(function (r) {
+        r.addEventListener("change", refreshRatingLock);
+      });
+      $("surveyForm").addEventListener("input", function () { dirty = true; });
+      $("surveyForm").addEventListener("change", function () { dirty = true; });
 
-    // اعتبارسنجی زنده کد ملی با الگوریتم اصلاح‌شده (بلافاصله پس از خروج از فیلد)
-    $("national_code").addEventListener("change", function () {
-      var code = window.S.toEnDigits(this.value).trim();
-      var box = $("f-national_code");
-      var err = box.querySelector(".err");
-      if (!code) { box.classList.remove("invalid"); if (err) err.textContent = ""; return; }
-      if (!/^[0-9]{8,10}$/.test(code) || !window.S.checkCodeMeli(code)) {
-        box.classList.add("invalid");
-        if (err) err.textContent = "کد ملی معتبر نیست؛ رقم کنترل (رقم آخر) با سایر ارقام همخوان نیست.";
-      } else {
-        box.classList.remove("invalid");
-        if (err) err.textContent = "";
-      }
+      refreshRatingLock();
+      if (recordId) return loadRecord(recordId);
+    }).catch(function (e) {
+      window.S.toast(e.message, "err");
     });
-    document.querySelectorAll('input[name="contact_option_id"]').forEach(function (r) {
-      r.addEventListener("change", refreshRatingLock);
-    });
-    $("surveyForm").addEventListener("input", function () { dirty = true; });
-    $("surveyForm").addEventListener("change", function () { dirty = true; });
-
-    refreshRatingLock();
-    if (recordId) await loadRecord(recordId);
   });
 })();

@@ -1,8 +1,94 @@
 # ==============================================================
-#  Survey System - WINDOWS UPDATE SCRIPT  (v6 - foolproof)
+#  Survey System - WINDOWS UPDATE SCRIPT  (v7 - auto port detect)
 #  Updates the app code on C:\survey-system.
 #  WITHOUT touching: database (data\), logs, venv, run-server.bat
 #
+#  WHAT IS NEW IN script v7 (vs v6) - fixes the false "server did not start":
+#   - v6 hardcoded port 3010 for the health check. On servers where the app
+#     listens on 8090 (like yours), the new version came up fine but the
+#     script kept knocking on the wrong door and printed a scary
+#     "ERROR: server did not start". v7 AUTO-DETECTS the real port
+#     (run-server.bat is read, then 8090 and 3010 are both checked).
+#   - the stop step now WAITS until the old python process really releases
+#     the port (schtasks /End can lag) and force-stops it if it lingers.
+#   - the start step waits up to 2 minutes (first boot after an update can
+#     be slow) and reports the REAL running version from /healthz.
+#  WHAT IS NEW IN app v1.19.1: no app-behavior change - the version number
+#   was bumped only so /healthz proves THIS zip is really the installed one.
+#  WHAT IS NEW IN app v1.19.0 (remaining audit-doc items applied):
+#   - the Word audit document (survey_system_technical_audit_fa.docx)
+#     was cross-checked item by item. Items already done in v1.17.0
+#     were NOT touched (API-key scopes, no fixed admin password,
+#     signup off, Secure cookie, login throttling, healthz DB check,
+#     pinned requirements). The remaining items are applied now:
+#   - APP-04 Excel formula injection: exported cells whose text starts
+#     with = + - @ can no longer run as a formula - they are stored as
+#     safe text (verified by an automated test with =HYPERLINK payloads).
+#   - item 3-6 schema versioning: the database schema version is now
+#     recorded in a schema_version table on every start (idempotent)
+#     and reported by /healthz as the new "schema" field.
+#   - data\secret.key is created with 0600 permissions (POSIX).
+#   - OPS-01 backup/restore: new deploy\backup-windows.ps1 (pg_dump of
+#     PostgreSQL + critical data\ files incl. secret.key, keeps the
+#     last 14 backups, schedulable via schtasks) + deploy\BACKUP-README.md
+#     with tested restore steps + deploy\.env.example documenting all
+#     environment variables without real secrets.
+# #  WHAT IS NEW IN app v1.18.0 (users-page filter + password-view fix):
+#   - the FILTER BAR is back on the Users page (by request):
+#     filter by PROVINCE, by NAME or NATIONAL ID (Persian/Arabic digits
+#     are understood), and by ROLE. Live filtering + «حذف فیلتر» reset
+#     and a "showing X of Y users" counter.
+#   - root cause of «نمایش رمز = نامشخص» fixed: when a user whose
+#     password was set before v1.17.0 logs in successfully ONCE, the
+#     recoverable (encrypted) copy is stored automatically - from then
+#     on the admin can see their password in «نمایش رمز».
+#   - no more dead end: if a password still cannot be recovered, the
+#     password dialog now offers one-click «بازنشانی رمز و نمایش» -
+#     it resets to rose1234 (user must pick a new one at next login)
+#     and shows the password immediately.
+#  WHAT IS NEW IN app v1.17.0 (reported-bug fixes + audit doc):
+#   - کهگیلویه و بویراحمد county list fixed: soft province-name
+#     matching (Excel spelling «کهگیلویه و بویر احمد» etc.) + startup
+#     auto-heal of user province names; unknown names no longer 403.
+#   - MOBILE responsive: sticky save bar at the bottom of forms (the
+#     save button is always visible), compact mobile tables, larger
+#     touch fields, full-width dialogs.
+#   - works on old PC browsers: all JS rewritten from async/await to
+#     Promise chains + polyfills.
+#   - login: Persian/Arabic digits in username are normalized, a
+#     password typed with a Persian keyboard layout is understood
+#     (rose1234 -> قخثس۱۲۳۴), helpful error messages, failed-attempt
+#     throttling (8 per 5 min), Secure cookie on HTTPS.
+#   - admin can VIEW user passwords (encrypted column users.password_enc,
+#     key from data\secret.key; every view is logged as password_viewed).
+#   - audit-doc items: API-key scopes with UI checkboxes, no fixed
+#     admin bootstrap password (random or SURVEY_ADMIN_PASSWORD,
+#     delivered via data\admin_initial_password.txt), public signup
+#     off by default, healthz checks the database, Same-Origin guard
+#     for POST/PATCH/PUT/DELETE, pinned requirements.txt.
+#  WHAT IS NEW IN app v1.16.0 (independent questions for EVERY form):
+#   - every form now has its OWN questions and contact statuses.
+#     Editing / deleting / adding a question in one form (1605, Navatel,
+#     phone-old, individual, group) no longer changes any other form.
+#   - the Navatel form no longer contains «سهولت دسترسی به سامانه» and
+#     «نحوه پاسخگویی» (removed by request) - it now starts with 6 questions.
+#   - existing recorded answers are safely re-pointed to the new
+#     per-form rows: old records still print correctly and the
+#     dashboard keeps counting them.
+#  WHAT IS NEW IN app v1.15.1 (template full control - the fix):
+#   - editing / deactivating / deleting / reordering questions of ALL
+#     forms now SURVIVES service restarts and future updates.
+#     (Before, the auto-sync brought back deleted questions, reverted
+#     edits into duplicates and deactivated the questions you added.)
+#   - the template dropdown now lists ALL forms, including the old
+#     disabled phone form (marked "(غیرفعال)").
+#   - template sync only ADDS genuinely missing official questions;
+#     everything you customized is left untouched.
+#  WHAT IS NEW IN app v1.15.0:
+#   - labels «مسئول اجرایی» everywhere, service-type dropdown in
+#     dashboard/records, criticisms section in the acute form, fixed
+#     login eye icon, full template management (delete + form texts),
+#     user delete button, «فرم‌ها» menu with نظرسنجی/پیگیری + 1605/نواتل.
 #  WHAT IS NEW IN v6 (vs v5):
 #   - step [7/7] seeds users with username = NATIONAL CODE and a
 #     SHARED initial password (rose1234) - forced change at first
@@ -56,8 +142,27 @@ $ErrorActionPreference = "Stop"
 $APPDIR  = "C:\survey-system"
 $BACKEND = 3010
 
+# --- v7: candidate ports, best guess first (run-server.bat wins) ---
+$PORTS = New-Object System.Collections.Generic.List[int]
+$PORTS.Add(8090)
+$PORTS.Add(3010)
+$runbat = Join-Path $APPDIR "run-server.bat"
+if (Test-Path $runbat) {
+    try {
+        $batText = Get-Content $runbat -Raw
+        if ($batText -match '--port\s+([0-9]+)') {
+            $pp = [int]$Matches[1]
+            if (-not $PORTS.Contains($pp)) { $PORTS.Insert(0, $pp) }
+        }
+        if ($batText -match '(?m)^\s*set\s+PORT=([0-9]+)') {
+            $pp2 = [int]$Matches[1]
+            if (-not $PORTS.Contains($pp2)) { $PORTS.Insert(0, $pp2) }
+        }
+    } catch { }
+}
+
 Write-Host "==============================================" -ForegroundColor Cyan
-Write-Host " Survey System - Update from LOCAL ZIP (v6)"   -ForegroundColor Cyan
+Write-Host " Survey System - Update from LOCAL ZIP (v7)"   -ForegroundColor Cyan
 Write-Host "==============================================" -ForegroundColor Cyan
 
 function Stop-WithError($msg) {
@@ -66,6 +171,22 @@ function Stop-WithError($msg) {
     Write-Host ""
     Pause
     exit 1
+}
+
+function Get-ListenerPid([int]$Port) {
+    # PID of the process LISTENING on $Port (0 = nobody)
+    try {
+        $c = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+             Select-Object -First 1
+        if ($c) { return [int]$c.OwningProcess }
+    } catch { }
+    try {
+        $lines = netstat -ano | Select-String (":$Port\s")
+        foreach ($l in $lines) {
+            if ("" + $l -match "LISTENING\s+(\d+)\s*$") { return [int]$Matches[1] }
+        }
+    } catch { }
+    return 0
 }
 
 # ---------- 0) checks ----------
@@ -122,7 +243,32 @@ Write-Host (" zip date  : " + $zipItem.LastWriteTime) -ForegroundColor Green
 # ---------- 2) stop service ----------
 Write-Host ">> [1/7] Stopping the service..."
 cmd /c 'schtasks /End /TN "SurveySystem" >nul 2>&1'
-Start-Sleep -Seconds 3
+
+# v7: schtasks /End can lag behind - wait (max 30s) until the old server
+# really releases its port; force-stop a lingering python process.
+$stuckPid = 0
+$stuckPort = 0
+$stopDeadline = (Get-Date).AddSeconds(30)
+while ((Get-Date) -lt $stopDeadline) {
+    $stuckPid = 0
+    foreach ($p in $PORTS) {
+        $procId = Get-ListenerPid $p
+        if ($procId -gt 0) { $stuckPid = $procId; $stuckPort = $p; break }
+    }
+    if ($stuckPid -eq 0) { break }
+    Start-Sleep -Seconds 2
+}
+if ($stuckPid -gt 0) {
+    $pname = ""
+    try { $pname = (Get-Process -Id $stuckPid -ErrorAction Stop).ProcessName } catch { }
+    if ($pname -match "python") {
+        Write-Host ("   old server still holds port " + $stuckPort + " (PID " + $stuckPid + ") - stopping it...") -ForegroundColor Yellow
+        try { Stop-Process -Id $stuckPid -Force -ErrorAction Stop } catch { }
+        Start-Sleep -Seconds 2
+    } else {
+        Write-Host ("   WARNING: port " + $stuckPort + " is used by '" + $pname + "' (PID " + $stuckPid + ") - left untouched.") -ForegroundColor Yellow
+    }
+}
 
 # ---------- 3) backup ----------
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
@@ -184,40 +330,56 @@ Remove-Item $ex -Recurse -Force
 # so the sync can only succeed once the server has started once.
 Write-Host ">> [5/7] Restarting the service..."
 cmd /c 'schtasks /Run /TN "SurveySystem" >nul 2>&1'
-Write-Host "   Waiting for server to start..."
-Start-Sleep -Seconds 20
+Write-Host "   Waiting for the server to start (up to 2 minutes)..."
 
 $ok = $false
-foreach ($try in 1..2) {
-    try {
-        $r = Invoke-WebRequest "http://127.0.0.1:$BACKEND/healthz" -UseBasicParsing -TimeoutSec 15
-        $j = $r.Content | ConvertFrom-Json
-        if ($j.version) {
-            Write-Host ""
-            Write-Host ("   Server is UP - running version: " + $j.version) -ForegroundColor Green
-            if ($j.version -eq $zipVersion) {
-                Write-Host "   SUCCESS: the new version is really running now." -ForegroundColor Green
+$foundPort = 0
+$startDeadline = (Get-Date).AddSeconds(120)
+$retriedOnce = $false
+while ((Get-Date) -lt $startDeadline) {
+    foreach ($p in $PORTS) {
+        try {
+            $r = Invoke-WebRequest ("http://127.0.0.1:" + $p + "/healthz") -UseBasicParsing -TimeoutSec 4
+            $j = $r.Content | ConvertFrom-Json
+            if ($j.version) {
+                $foundPort = $p
+                Write-Host ""
+                Write-Host ("   Server is UP on port " + $p + " - running version: " + $j.version) -ForegroundColor Green
+                if ($j.version -eq $zipVersion) {
+                    Write-Host "   SUCCESS: the new version is really running now." -ForegroundColor Green
+                    $ok = $true
+                } else {
+                    Write-Host ("   WARNING: expected " + $zipVersion + " but server says " + $j.version) -ForegroundColor Yellow
+                    if (-not $retriedOnce) {
+                        $retriedOnce = $true
+                        Write-Host "   Stopping the OLD process and starting again..." -ForegroundColor Yellow
+                        $oldPid = Get-ListenerPid $p
+                        if ($oldPid -gt 0) { try { Stop-Process -Id $oldPid -Force -ErrorAction Stop } catch { } }
+                        Start-Sleep -Seconds 3
+                        cmd /c 'schtasks /End /TN "SurveySystem" >nul 2>&1'
+                        Start-Sleep -Seconds 2
+                        cmd /c 'schtasks /Run /TN "SurveySystem" >nul 2>&1'
+                    }
+                }
             } else {
-                Write-Host ("   WARNING: expected " + $zipVersion + " but server says " + $j.version) -ForegroundColor Yellow
+                Write-Host ""
+                Write-Host "   Server answered WITHOUT a version -> OLD code is still running!" -ForegroundColor Red
+                Write-Host "   Send this screen to the developer." -ForegroundColor Red
             }
-        } else {
-            Write-Host ""
-            Write-Host "   Server answered WITHOUT a version -> OLD code is still running!" -ForegroundColor Red
-            Write-Host "   Send this screen to the developer." -ForegroundColor Red
-        }
-        $ok = $true
-        break
-    } catch {
-        if ($try -eq 1) {
-            Write-Host "   Server did not answer yet - waiting 20 more seconds..." -ForegroundColor Yellow
-            Start-Sleep -Seconds 20
-        }
+        } catch { }
+        if ($ok) { break }
     }
+    if ($ok) { break }
+    Start-Sleep -Seconds 5
 }
 if (-not $ok) {
     Write-Host ""
-    Write-Host "   ERROR: server did not start. Last log lines:" -ForegroundColor Red
+    Write-Host ("   ERROR: script could not confirm the new version. Port(s) tried: " + ($PORTS -join ", ") + ".") -ForegroundColor Red
+    Write-Host "   Last log lines:" -ForegroundColor Red
     Get-Content "$APPDIR\logs\server.log" -Tail 30 -ErrorAction SilentlyContinue
+    Write-Host ""
+    Write-Host "   NOTE: if the log above shows 'Uvicorn running on http://...' the server" -ForegroundColor Yellow
+    Write-Host "   IS actually running - open http://127.0.0.1:<that-port>/healthz in a browser." -ForegroundColor Yellow
     Write-Host ""
     Write-Host ("   To rollback: copy " + $backup + "\app over " + $APPDIR + "\app and restart SurveySystem.") -ForegroundColor Yellow
 } else {
@@ -289,10 +451,12 @@ if (-not $ok) {
     }
 
     Write-Host ""
+    $hintPort = $foundPort
+    if ($hintPort -eq 0) { $hintPort = $PORTS[0] }
     Write-Host "  NOW OPEN THE APP and press Ctrl+F5 on the login page:" -ForegroundColor Yellow
-    Write-Host ("    http://127.0.0.1:" + $BACKEND + "/app/login") -ForegroundColor Yellow
+    Write-Host ("    http://127.0.0.1:" + $hintPort + "/app/login") -ForegroundColor Yellow
     Write-Host "  The running version is shown by this URL (the login page no longer shows it):" -ForegroundColor Yellow
-    Write-Host ("    http://127.0.0.1:" + $BACKEND + "/healthz") -ForegroundColor Yellow
+    Write-Host ("    http://127.0.0.1:" + $hintPort + "/healthz") -ForegroundColor Yellow
     Write-Host "  If you forgot a password, in PowerShell:" -ForegroundColor Gray
     Write-Host "    cd C:\survey-system" -ForegroundColor Gray
     Write-Host "    venv\Scripts\python scripts\reset_password.py --list" -ForegroundColor Gray

@@ -38,18 +38,35 @@ async def lifespan(app: FastAPI):
 
     ensure_schema_updates(engine)
     tag_legacy_rows(engine)
-    # اطمینان از وجود الگوی رسمی همهٔ فرم‌ها (سؤال‌ها و وضعیت‌های تماس هر فرم)
-    from .services.form_template import ensure_form_templates
-
     with SessionLocal() as _db:
+        # اطمینان از وجود الگوی رسمی همهٔ فرم‌ها (سؤال‌ها و وضعیت‌های تماس هر فرم)
+        from .services.form_template import ensure_form_templates
         # ادغام استان‌ها/شهرستان‌های فایل اکسل رسمی با دیتابیس (نسخهٔ 1.9.0)
-        from .services.geo import ensure_official_locations
+        from .services.geo import ensure_official_locations, heal_user_province_names
 
         geo = ensure_official_locations(_db)
         if geo["provinces_added"] or geo["counties_added"]:
             logging.getLogger("survey.geo").warning(
                 "ensure_official_locations: +%s province(s), +%s county(es)",
                 geo["provinces_added"], geo["counties_added"],
+            )
+        # نسخهٔ 1.17.0: اصلاح نام استان کاربران موجود (مثل «کهگیلویه و بویر احمد»
+        # اکسل به نام رسمی) — علت اصلی بسته‌شدن لیست شهرستان‌ها و ثبت نشدن فرم‌ها
+        healed = heal_user_province_names(_db)
+        if healed["users_fixed"]:
+            logging.getLogger("survey.geo").warning(
+                "heal_user_province_names: %s user(s) matched to official province names",
+                healed["users_fixed"],
+            )
+        # نسخهٔ 1.17.0: پرکردن نسخهٔ بازیابی‌شدنی رمز کاربرانی که رمزشان هنوز
+        # یکی از رمزهای اولیهٔ شناخته‌شده است (تا «نمایش رمز توسط مدیر» از همان
+        # ابتدا کار کند؛ کاربرانی که رمزشان را عوض کرده‌اند دست‌نخورده می‌مانند)
+        from .services.password_recovery import backfill_recoverable_passwords
+
+        backfilled = backfill_recoverable_passwords(_db)
+        if backfilled:
+            logging.getLogger("survey.users").warning(
+                "backfill_recoverable_passwords: %s user(s)", backfilled
             )
         # قواعد پیش‌فرض دو لایهٔ دسترسی فرم‌ها (نسخهٔ 1.9.0)
         from .services.form_access import ensure_form_access_rules
@@ -68,35 +85,66 @@ async def lifespan(app: FastAPI):
         from .services.roles import ensure_roles
 
         ensure_roles(_db)
+        # ثبت نسخهٔ schema در جدول schema_version — سند ممیزی ۳-۶ (نسخهٔ 1.19.0)
+        from .database import record_schema_version
+
+        recorded = record_schema_version()
+        logging.getLogger("survey.migrate").info("schema version recorded: %s", recorded)
     _bootstrap_admin()
     yield
 
 
 def _bootstrap_admin() -> None:
-    """اگر هیچ کاربری نباشد، حساب مدیر اولیه ساخته می‌شود.
+    """اگر هیچ کاربری نباشد، حساب مدیر اولیه ساخته می‌شود — نسخهٔ 1.17.0.
 
-    نام کاربری: admin — رمز اولیه: admin123 — کاربر در اولین ورود
-    مجبور به تغییر رمز می‌شود (بخش امنیت سند).
+    اصلاح یافتهٔ بحرانی سند ممیزی (۳-۲): رمز اولیه دیگر در کد ثابت نیست و
+    هرگز در لاگ یا ActivityLog نوشته نمی‌شود:
+    - اگر متغیر محیطی SURVEY_ADMIN_PASSWORD تنظیم شده باشد همان استفاده می‌شود؛
+    - وگرنه رمز تصادفی یک‌بارمصرف ساخته و در فایل data/admin_initial_password.txt
+      ذخیره می‌شود؛ لاگ فقط مسیر فایل را نشان می‌دهد.
+    کاربر در اولین ورود مجبور به تغییر رمز است.
     """
+    import os
+    import secrets as _secrets
     from sqlalchemy import func, select
 
     from .constants import LEVEL_ADMIN, ROLE_ADMIN
     from .models import User
-    from .utils.security import hash_password
+    from .utils.security import store_user_password
 
     with SessionLocal() as db:
         count = db.scalar(select(func.count()).select_from(User)) or 0
         if count > 0:
             return
+        env_password = os.environ.get("SURVEY_ADMIN_PASSWORD", "").strip()
+        if env_password:
+            initial_password = env_password
+            hint = "متغیر محیطی SURVEY_ADMIN_PASSWORD"
+        else:
+            initial_password = _secrets.token_urlsafe(9)  # ~۱۲ نویسه
+            # ذخیرهٔ امن یک‌بارمصرف روی دیسک — تنها راه تحویل رمز به مدیر
+            hint = "فایل data/admin_initial_password.txt"
+            try:
+                data_dir = BASE_DIR / "data"
+                data_dir.mkdir(parents=True, exist_ok=True)
+                pw_file = data_dir / "admin_initial_password.txt"
+                pw_file.write_text(initial_password, encoding="utf-8")
+                try:
+                    os.chmod(pw_file, 0o600)  # در ویندوز نادیده گرفته می‌شود — بی‌ضرر
+                except OSError:
+                    pass
+            except OSError:
+                hint = "نام کاربری admin — رمز از متغیر محیطی SURVEY_ADMIN_PASSWORD"
+
         admin = User(
             username="admin",
-            password_hash=hash_password("admin123"),
             full_name="مدیر سامانه",
             role=ROLE_ADMIN,
             level=LEVEL_ADMIN,
             is_active=True,
             must_change_password=True,
         )
+        store_user_password(admin, initial_password)
         db.add(admin)
         db.commit()
 
@@ -106,12 +154,13 @@ def _bootstrap_admin() -> None:
             ActivityLog(
                 username="system",
                 action="system_bootstrap",
-                detail="حساب مدیر اولیه (admin) ساخته شد — رمز موقت admin123",
+                detail=f"حساب مدیر اولیه (admin) ساخته شد — رمز اولیه در {hint}",
             )
         )
         db.commit()
         logging.getLogger("survey.bootstrap").warning(
-            "Bootstrap admin created: username=admin password=admin123 (must change on first login)"
+            "Bootstrap admin created: username=admin, initial password stored at %s (must change on first login)",
+            hint,
         )
 
 
@@ -143,6 +192,32 @@ async def no_cache_html(request: Request, call_next):
     if response.headers.get("content-type", "").startswith("text/html"):
         response.headers["Cache-Control"] = "no-store"
     return response
+
+
+@app.middleware("http")
+async def same_origin_guard(request: Request, call_next):
+    """کنترل سبک CSRF (نسخهٔ 1.17.0 — سند ممیزی بخش CSRF):
+
+    درخواست‌های تغییردهندهٔ POST/PATCH/PUT/DELETE که هدر Origin دارند،
+    فقط از همان میزبان خودِ سامانه پذیرفته می‌شوند. درخواست‌های بی‌Origin
+    (کلاینت‌های وب‌سرویس با X-API-Key، curl و ابزارها) بدون تغییر رد می‌شوند.
+    کوکی نشست SameSite=Lax است و این لایهٔ دوم دفاع است.
+    """
+    if request.method in ("POST", "PATCH", "PUT", "DELETE"):
+        origin = (request.headers.get("origin") or "").strip()
+        if origin and not request.headers.get("x-api-key"):
+            try:
+                from urllib.parse import urlparse
+
+                o = urlparse(origin)
+                if o.netloc and o.netloc != request.headers.get("host", ""):
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": {"message": "درخواست از دامنهٔ دیگر پذیرفته نمی‌شود."}},
+                    )
+            except ValueError:
+                pass
+    return await call_next(request)
 
 
 app.include_router(pages.router)
@@ -189,5 +264,29 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 @app.get("/healthz", include_in_schema=False)
 def healthz():
+    """سلامت سرویس — نسخهٔ 1.17.0: اتصال دیتابیس هم کنترل می‌شود.
+
+    شکل پاسخ برای اسکریپت به‌روزرسانی (نسخه در healthz) حفظ شده است؛
+    فقط وقتی دیتابیس پاسخ نمی‌دهد وضعیت degraded با کد ۵۰۳ برمی‌گردد.
+    """
     from .config import APP_VERSION
-    return {"status": "ok", "version": APP_VERSION}
+    from .database import current_schema_version, engine
+    from sqlalchemy import text
+
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        db_status = "ok"
+    except Exception:
+        db_status = "error"
+
+    body = {
+        "status": "ok" if db_status == "ok" else "degraded",
+        "version": APP_VERSION,
+        "database": db_status,
+        # نسخهٔ schema دیتابیس — سند ممیزی ۳-۶ (نسخهٔ 1.19.0)
+        "schema": current_schema_version(),
+    }
+    if db_status != "ok":
+        return JSONResponse(status_code=503, content=body)
+    return body

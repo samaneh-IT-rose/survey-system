@@ -90,6 +90,8 @@ USER_NEW_COLUMNS: dict[str, str] = {
     # ادارهٔ استان — برای کاربران لایهٔ «ادارهٔ استان»
     "department": "VARCHAR(80) NOT NULL DEFAULT ''",
     "notes": "TEXT NOT NULL DEFAULT ''",
+    # نسخهٔ رمزشدهٔ بازیابی‌شدنی رمز — «نمایش رمز توسط مدیر» (نسخهٔ 1.17.0)
+    "password_enc": "TEXT NOT NULL DEFAULT ''",
 }
 
 
@@ -123,6 +125,30 @@ def ensure_schema_updates(target_engine) -> None:
     ensure_v160_columns(target_engine)
     # نسخهٔ 1.15.0: تفکیک فرم تلفنی به ۱۶۰۵/نواتل در «فرم‌های مجاز» کاربران
     ensure_tel_split(target_engine)
+    ensure_v170_columns(target_engine)
+
+
+# ---------- مهاجرت نسخهٔ 1.17.0 ----------
+V170_NEW_COLUMNS: dict[tuple[str, str], str] = {
+    # محدودهٔ مجاز کلیدهای وب‌سرویس (سند ممیزی ۳-۱) — CSV؛ خالی یعنی همهٔ مجوزها
+    ("api_keys", "scopes"): "TEXT NOT NULL DEFAULT ''",
+}
+
+
+def ensure_v170_columns(target_engine) -> list[str]:
+    """ستون‌های نسخهٔ 1.17.0 — ستون users.password_enc در ensure_user_columns اضافه می‌شود."""
+    added: list[str] = []
+    inspector = inspect(target_engine)
+    tables = inspector.get_table_names()
+    with target_engine.begin() as conn:
+        for (table, name), ddl in V170_NEW_COLUMNS.items():
+            if table not in tables:
+                continue
+            cols = {c["name"] for c in inspector.get_columns(table)}
+            if name not in cols:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+                added.append(f"{table}.{name}")
+    return added
 
 
 # ---------- مهاجرت نسخهٔ 1.6.0: قید «فقط داده‌های خودش» و فرم‌های مجاز ----------
@@ -183,37 +209,26 @@ def ensure_form_columns(target_engine) -> list[str]:
 
 
 def tag_legacy_rows(target_engine) -> None:
-    """برچسب‌گذاری ردیف‌های الگو و رکوردهای قدیمی که form_keys/form_key ندارند.
+    """برچسب‌گذاری رکوردهای نظرسنجی قدیمی که form_key ندارند — نسخهٔ 1.16.0.
 
-    - سؤال/وضعیت تماس بدون برچسب: با تطبیق متن با الگوهای رسمی فرم‌ها برچسب
-      می‌خورد (تلفنی یا فردی یا هر دو)؛ متن ناشناخته → تلفنی (همهٔ دادهٔ
-      قدیمی سامانه تلفنی بوده است).
-    - رکوردهای نظرسنجی: اگر snapshot پاسخ‌های رکورد فقط با سؤال‌های فرم
-      فردی همخوان بود و هیچ سؤال تلفنی نداشت، فردی ثبت می‌شود؛ در غیر این
-      صورت تلفنی (رفع فاصلهٔ نسخه‌ای 1.2.6 تا این نسخه — idempotent).
+    تغییر نسبت به نسخه‌های قبل: سؤال‌ها/وضعیت‌های تماسِ بی‌برچسب دیگر اینجا
+    برچسب «مشترک» نمی‌گیرند — از نسخهٔ 1.16.0 هر فرم ردیف اختصاصی خودش را
+    دارد و ensure_form_templates مسئول ساختن/تفکیک آن‌ها است؛ برچسب‌گذاری
+    مشترک اینجا باعث می‌شد تفکیک نسخهٔ 1.16.0 در هر استارت خنثی شود.
+
+    فقط رکوردهای نظرسنجی: اگر snapshot پاسخ‌های رکورد فقط با سؤال‌های فرم
+    فردی همخوان بود و هیچ سؤال تلفنی نداشت، فردی ثبت می‌شود؛ در غیر این
+    صورت تلفنی (رفع فاصلهٔ نسخه‌ای 1.2.6 تا این نسخه — idempotent).
     """
-    from .forms_registry import FORM_KEYS
     from .seed_data.defaults import FORM_TEMPLATES
 
     canonical_q: dict[str, set[str]] = {
         key: {t.strip() for t in tpl["questions"]} for key, tpl in FORM_TEMPLATES.items()
     }
-    canonical_c: dict[str, set[str]] = {
-        key: {t.strip() for t, _ in tpl["contacts"]} for key, tpl in FORM_TEMPLATES.items()
-    }
 
     with SessionLocal() as db:
-        from .models import ContactOption, Question, Survey, SurveyAnswer
+        from .models import Survey, SurveyAnswer
 
-        # سؤال‌های بدون برچسب
-        for q in db.scalars(select(Question).where(Question.form_keys == "")).all():
-            keys = [k for k in FORM_KEYS if q.text.strip() in canonical_q[k]]
-            q.form_keys = ",".join(keys) if keys else "tel"
-        # وضعیت‌های تماس بدون برچسب
-        for c in db.scalars(select(ContactOption).where(ContactOption.form_keys == "")).all():
-            keys = [k for k in FORM_KEYS if c.text.strip() in canonical_c[k]]
-            # وضعیت ناشناخته در همهٔ فرم‌ها مشترک می‌شود تا از هیچ صفحه‌ای پنهان نماند
-            c.form_keys = ",".join(keys) if keys else ",".join(FORM_KEYS)
         # رکوردهای نظرسنجی: تشخیص فرم از snapshot سؤال‌های پاسخ‌داده‌شده
         ind_texts = canonical_q.get("individual", set())
         tel_texts = canonical_q.get("tel", set())
@@ -272,3 +287,54 @@ def ensure_tel_split(target_engine) -> list[str]:
             "ensure_tel_split: %s user(s) migrated: %s", len(fixed), ", ".join(fixed[:5])
         )
     return fixed
+
+
+# ---------- نسخه‌بندی مهاجرت‌های schema (سند ممیزی ۳-۶، نسخهٔ 1.19.0) ----------
+# هر تغییر ساختاری دیتابیس باید این شماره را یک واحد بالا ببرد و توضیحش را
+# به SCHEMA_CHANGELOG اضافه کند. ثبت در جدول schema_version در استارت برنامه
+# انجام می‌شود (record_schema_version) و healthz همین نسخه را گزارش می‌کند.
+SCHEMA_VERSION = 3
+
+SCHEMA_CHANGELOG: dict[int, str] = {
+    1: "پایهٔ ساختار نسخه‌های 1.9 تا 1.15 — کاربران، نقش‌ها، فرم‌های چندگانه، مورد حاد",
+    2: "نسخهٔ 1.17 — درخت سازمانی: offices، users.province_id/office_ids، surveys.office_id",
+    3: "نسخه‌های 1.17/1.18 — ستون password_enc برای نمایش رمز به مدیر سامانه",
+}
+
+
+def record_schema_version() -> int:
+    """ثبت idempotent نسخهٔ فعلی schema در جدول schema_version.
+
+    فقط وقتی نسخهٔ کد از آخرین نسخهٔ ثبت‌شده جلوتر است ردیف جدید می‌سازد؛
+    اجرای دوبارهٔ برنامه هیچ ردیف تکراری نمی‌سازد. خروجی: نسخهٔ ثبت‌شده.
+    """
+    from sqlalchemy import func as sa_func
+
+    from .config import APP_VERSION
+    from .models import SchemaVersion
+
+    with SessionLocal() as db:
+        max_v = db.scalar(sa_func.max(SchemaVersion.version)) or 0
+        if SCHEMA_VERSION > max_v:
+            db.add(
+                SchemaVersion(
+                    version=SCHEMA_VERSION,
+                    app_version=APP_VERSION,
+                    note=SCHEMA_CHANGELOG.get(SCHEMA_VERSION, ""),
+                )
+            )
+            db.commit()
+        return max_v if max_v > SCHEMA_VERSION else SCHEMA_VERSION
+
+
+def current_schema_version() -> int:
+    """آخرین نسخهٔ schema ثبت‌شده در دیتابیس (برای healthz) — بدون خطا ۰."""
+    from sqlalchemy import func as sa_func
+
+    from .models import SchemaVersion
+
+    try:
+        with SessionLocal() as db:
+            return db.scalar(sa_func.max(SchemaVersion.version)) or 0
+    except Exception:
+        return 0

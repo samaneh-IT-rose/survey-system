@@ -216,7 +216,7 @@
     });
   }
 
-  async function load() {
+  function load() {
     var p = new URLSearchParams();
     if ($("fform").value) p.set("form", $("fform").value);
     if ($("fcounselor").value) p.set("counselor", $("fcounselor").value);
@@ -228,13 +228,14 @@
     var to = window.S.toEnDigits($("fto").value.trim());
     if (from) p.set("date_from", from);
     if (to) p.set("date_to", to);
-    var data = await window.S.fetchJSON(API("/dashboard?" + p.toString()));
-    faKpi(data);
-    renderCombined(data);
-    renderQuestions(data);
-    renderContact(data);
-    renderProvince(data);
-    renderTrend(data);
+    return window.S.fetchJSON(API("/dashboard?" + p.toString())).then(function (data) {
+      faKpi(data);
+      renderCombined(data);
+      renderQuestions(data);
+      renderContact(data);
+      renderProvince(data);
+      renderTrend(data);
+    });
   }
 
   function loadExcel() {
@@ -252,7 +253,7 @@
     window.location.href = API("/surveys/export/excel?" + p.toString());
   }
 
-  document.addEventListener("DOMContentLoaded", async function () {
+  document.addEventListener("DOMContentLoaded", function () {
     // فیلتر فرم — از فهرست فرم‌های سامانه
     var FORMS = window.__FORMS__ || [];
     FORMS.forEach(function (f) {
@@ -260,60 +261,61 @@
       o.value = f.key; o.textContent = f.title;
       $("fform").appendChild(o);
     });
-    var provinces = await window.S.fetchJSON(API("/provinces"));
-    provinces.forEach(function (p) {
-      var o = document.createElement("option");
-      o.value = p.id; o.textContent = p.name;
-      $("fprovince").appendChild(o);
-    });
-    var contacts = await window.S.fetchJSON(API("/template/contact-options"));
-    contacts.forEach(function (c) {
-      var o = document.createElement("option");
-      o.value = c.id; o.textContent = c.text;
-      $("fcontact").appendChild(o);
-    });
-    // فیلترهای «مشاور» و «نوع خدمت»
-    try {
-      var facets = await window.S.fetchJSON(API("/surveys/facets"));
-      facets.counselors.forEach(function (v) {
+    var p = window.S.fetchJSON(API("/provinces")).then(function (provinces) {
+      provinces.forEach(function (p2) {
+        var o = document.createElement("option");
+        o.value = p2.id; o.textContent = p2.name;
+        $("fprovince").appendChild(o);
+      });
+      return window.S.fetchJSON(API("/template/contact-options"));
+    }).then(function (contacts) {
+      contacts.forEach(function (c) {
+        var o = document.createElement("option");
+        o.value = c.id; o.textContent = c.text;
+        $("fcontact").appendChild(o);
+      });
+      // فیلترهای «مشاور» و «نوع خدمت» — اختیاری
+      return window.S.fetchJSON(API("/surveys/facets")).then(function (facets) {
+        (facets.counselors || []).forEach(function (v) {
+          var o = document.createElement("option");
+          o.value = v; o.textContent = v;
+          $("fcounselor").appendChild(o);
+        });
+      }).catch(function () { /* اختیاری */ });
+    }).then(function () {
+      // «نوع خدمت» — کشویی ثابت با اسامی خدمت‌ها (نسخهٔ 1.15.0)
+      ["تلفنی", "فردی", "گروهی", "حاد"].forEach(function (v) {
         var o = document.createElement("option");
         o.value = v; o.textContent = v;
-        $("fcounselor").appendChild(o);
+        $("fservice").appendChild(o);
       });
-    } catch (e) { /* اختیاری */ }
-    // «نوع خدمت» — کشویی ثابت با اسامی خدمت‌ها (نسخهٔ 1.15.0):
-    // تلفنی / فردی / گروهی / حاد — هر اسم رکوردهای فرم همان خدمت را می‌گیرد
-    ["تلفنی", "فردی", "گروهی", "حاد"].forEach(function (v) {
-      var o = document.createElement("option");
-      o.value = v; o.textContent = v;
-      $("fservice").appendChild(o);
-    });
 
-    $("fprovince").addEventListener("change", function () {
-      var sel = $("fcounty");
-      sel.innerHTML = '<option value="">همه</option>';
-      sel.disabled = !this.value;
-      if (!this.value) return;
-      window.S.fetchJSON(API("/counties?province_id=" + this.value)).then(function (rows) {
-        rows.forEach(function (c) {
-          var o = document.createElement("option");
-          o.value = c.id; o.textContent = c.name;
-          sel.appendChild(o);
+      $("fprovince").addEventListener("change", function () {
+        var sel = $("fcounty");
+        sel.innerHTML = '<option value="">همه</option>';
+        sel.disabled = !this.value;
+        if (!this.value) return;
+        window.S.fetchJSON(API("/counties?province_id=" + this.value)).then(function (rows) {
+          rows.forEach(function (c) {
+            var o = document.createElement("option");
+            o.value = c.id; o.textContent = c.name;
+            sel.appendChild(o);
+          });
         });
       });
-    });
 
-    $("applyBtn").addEventListener("click", function () { load().catch(function (e) { window.S.toast(e.message, "err"); }); });
-    $("resetBtn").addEventListener("click", function () {
-      $("fform").value = ""; $("fcounselor").value = ""; $("fservice").value = "";
-      $("fprovince").value = ""; $("fcounty").value = ""; $("fcontact").value = "";
-      $("ffrom").value = ""; $("fto").value = "";
-      $("fcounty").disabled = true;
-      load().catch(function (e) { window.S.toast(e.message, "err"); });
-    });
-    $("excelBtn").addEventListener("click", loadExcel);
+      $("applyBtn").addEventListener("click", function () { load().catch(function (e) { window.S.toast(e.message, "err"); }); });
+      $("resetBtn").addEventListener("click", function () {
+        $("fform").value = ""; $("fcounselor").value = ""; $("fservice").value = "";
+        $("fprovince").value = ""; $("fcounty").value = ""; $("fcontact").value = "";
+        $("ffrom").value = ""; $("fto").value = "";
+        $("fcounty").disabled = true;
+        load().catch(function (e) { window.S.toast(e.message, "err"); });
+      });
+      $("excelBtn").addEventListener("click", loadExcel);
 
-    try { await load(); } catch (e) { window.S.toast(e.message, "err"); }
+      return load();
+    }).catch(function (e) { window.S.toast(e.message, "err"); });
 
     window.addEventListener("resize", function () {
       Object.values(charts).forEach(function (c) { c.resize(); });

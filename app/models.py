@@ -141,6 +141,29 @@ class FormText(Base):
     value: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
 
+class TemplateTombstone(Base):
+    """سنگ‌قبر الگو — نسخهٔ 1.15.1.
+
+    وقتی مدیر سامانه یک سؤال/وضعیت تماس/گزینهٔ فرم حاد را «حذف» می‌کند یا
+    «متن»ش را ویرایش می‌کند، متن قبلی اینجا ثبت می‌شود تا همگام‌سازیِ خودکار
+    (استارت برنامه و اسکریپت آپدیت) دیگر آن را بازسازی نکند.
+
+    پیش از این نسخه، ensure_form_templates در هر استارت سؤال‌های رسمی را
+    دوباره می‌ساخت/فعال می‌کرد و ترتیب را به‌هم می‌ریزد — نتیجه این بود که
+    ویرایش/حذف/غیرفعال‌سازیِ مدیر بعد از ری‌استارت از بین می‌رفت.
+
+    kind: «q» سؤال، «c» وضعیت تماس، یا kind گزینه‌های حاد (risk/referral/severity).
+    """
+
+    __tablename__ = "template_tombstones"
+    __table_args__ = (UniqueConstraint("kind", "text", name="uq_tombstone_kind_text"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 class Survey(Base):
     """رکورد اصلی هر فرم نظرسنجی."""
 
@@ -248,6 +271,9 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     username: Mapped[str] = mapped_column(String(60), unique=True, nullable=False, index=True)
     password_hash: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # نسخهٔ رمزشدهٔ بازیابی‌شدنی رمز — برای «نمایش رمز توسط مدیر» (نسخهٔ 1.17.0).
+    # خالی یعنی رمز پیش از این نسخه تنظیم شده و هنوز بازنشانی نشده است.
+    password_enc: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     full_name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="viewer")
     # سطح کاربری: admin (مدیر سامانه) یا user (کاربر سامانه)
@@ -276,6 +302,11 @@ class User(Base):
     auth_source: Mapped[str] = mapped_column(String(20), nullable=False, default="local")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now_tz)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def has_recoverable_password(self) -> bool:
+        """آیا رمزِ بازیابی‌شدنی ذخیره شده؟ (برای نمایش دکمه در جدول کاربران)"""
+        return bool(getattr(self, "password_enc", ""))
 
     # ---------- خصوصیات کمکی برای API و قالب‌ها ----------
 
@@ -388,17 +419,45 @@ class ApiKey(Base):
 
     فقط هش SHA-256 کلید ذخیره می‌شود؛ کلید کامل فقط هنگام ساخت یک‌بار نمایش
     داده می‌شود.
+
+    نسخهٔ 1.17.0 (سند ممیزی — یافتهٔ بحرانی ۳-۱): ستون scopes محدودهٔ
+    مجاز هر کلید را مشخص می‌کند — «read_surveys» (فهرست/الگو)،
+    «read_details» (جزئیات رکورد)، «create_survey» (ثبت) و
+    «read_dashboard» (آمار). خالی یعنی همهٔ مجوزها (سازگاری کلیدهای قدیمی).
     """
 
     __tablename__ = "api_keys"
+
+    SCOPE_READ_SURVEYS = "read_surveys"
+    SCOPE_READ_DETAILS = "read_details"
+    SCOPE_CREATE_SURVEY = "create_survey"
+    SCOPE_READ_DASHBOARD = "read_dashboard"
+
+    SCOPE_LABELS: dict[str, str] = {
+        "read_surveys": "خواندن فهرست نظرسنجی‌ها و الگو",
+        "read_details": "مشاهدهٔ جزئیات هر رکورد",
+        "create_survey": "ثبت نظرسنجی جدید",
+        "read_dashboard": "مشاهدهٔ آمار داشبورد",
+    }
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     key_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     key_prefix: Mapped[str] = mapped_column(String(12), nullable=False, default="")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # محدودهٔ مجاز — CSV؛ خالی یعنی همهٔ مجوزها (کلیدهای قدیمی)
+    scopes: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now_tz)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def scope_keys(self) -> list[str]:
+        return [s.strip() for s in (self.scopes or "").split(",") if s.strip()]
+
+    def allows(self, scope: str) -> bool:
+        """کلیدِ بدون محدوده همه‌چیز؛ کلیدِ محدودشده فقط مجوزهای خودش."""
+        keys = self.scope_keys
+        return not keys or scope in keys
 
 
 class ActivityLog(Base):
@@ -414,3 +473,20 @@ class ActivityLog(Base):
     detail: Mapped[str] = mapped_column(Text, nullable=False, default="")
     ip: Mapped[str] = mapped_column(String(50), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now_tz, index=True)
+
+
+class SchemaVersion(Base):
+    """نسخهٔ schema دیتابیس — یافتهٔ سند ممیزی ۳-۶ (نسخهٔ 1.19.0).
+
+    هر گام مهاجرتیِ نسخه‌دار در استارت برنامه اینجا ثبت می‌شود تا مدیر و
+    ممیز بدانند دیتابیس سرور دقیقاً در کدام نسخهٔ ساختار است؛ healthz هم
+    همین نسخه را گزارش می‌کند. idempotent — فقط نسخهٔ جدیدتر ثبت می‌شود.
+    """
+
+    __tablename__ = "schema_version"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    app_version: Mapped[str] = mapped_column(String(20), nullable=False, default="")
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now_tz)

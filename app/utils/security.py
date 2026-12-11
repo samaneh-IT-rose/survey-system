@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 import time
 from pathlib import Path
@@ -39,10 +40,68 @@ def get_secret_key() -> str:
     key = secrets.token_hex(32)
     try:
         _secret_path.write_text(key, encoding="ascii")
+        try:
+            _secret_path.chmod(0o600)  # فقط مالک بخواند — لینوکس؛ در ویندوز بی‌اثر (سند ممیزی بخش secrets)
+        except OSError:
+            pass
     except OSError:
         # اگر نوشتن ممکن نبود، کلید موقت این فرایند استفاده می‌شود
         pass
     return key
+
+
+# ---------- نرمال‌سازی ورودیِ ورود (نسخهٔ 1.17.0) ----------
+
+# ارقام فارسی/عربی → لاتین — برای نام کاربری (کد ملی) که کاربر با کیبورد
+# فارسی تایپ کرده و سامانه باید همان حساب را پیدا کند
+FA_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+# نیم‌فاصله و کاراکترهای کنترلی جهت متن — در نام کاربری باید حذف شوند
+_ZWNJ_RE = re.compile(r"[\u200c\u200f\u200e\u200b]")
+
+
+def normalize_username(value: str) -> str:
+    """نام کاربری ورودی را برای مقایسه یکدست می‌کند.
+
+    ارقام فارسی/عربی به لاتین، نیم‌فاصله حذف، فاصلهٔ دو طرف و حروف بزرگ
+    لاتین به کوچک — کاربرانی که کد ملی را با ارقام فارسی می‌زنند هم وارد
+    می‌شوند (شکایت «نام کاربری و رمز درست است ولی وارد نمی‌شوم»).
+    """
+    s = (value or "").translate(FA_DIGITS)
+    s = _ZWNJ_RE.sub("", s)
+    return s.strip().lower()
+
+
+# چیدمان استاندارد کیبورد فارسی ویندوز — هر نویسهٔ فارسی روی کدام کلید لاتین است.
+# اگر کاربر با چیدمان فارسی رمز لاتین (مثل rose1234) را تایپ کند، خروجی
+# «قخثس۱۲۳» می‌شود؛ با همین نقشه می‌توانیم ورودی را به لاتین برگردانیم و
+# رمز درست را تشخیص دهیم (شکایت «رمز درست می‌زنم ولی وارد نمی‌شود» روی PC).
+_FA_TO_EN_LAYOUT = str.maketrans({
+    "ض": "q", "ص": "w", "ث": "e", "ق": "r", "ف": "t",
+    "غ": "y", "ع": "u", "ه": "i", "خ": "o", "ح": "p",
+    "ش": "a", "س": "s", "ی": "d", "ب": "f", "ل": "g",
+    "ا": "h", "ت": "j", "ن": "k", "م": "l",
+    "ظ": "z", "ط": "x", "ز": "c", "ر": "v", "ذ": "b",
+    "د": "n", "پ": "m", "ژ": "c", "آ": "h",
+    "ي": "d", "ك": "l", "ئ": "y", "ؤ": "o", "أ": "h", "إ": "h", "ة": "i",
+})
+
+
+def password_variants(password: str) -> list[str]:
+    """همهٔ تفسیرهای منطقی رمزِ تایپ‌شده برای آزمایش ورود — به ترتیب:
+    ۱) عین ورودی  ۲) با ارقام فارسی→لاتین  ۳) با برگرداندن چیدمان فارسی به لاتین.
+    فقط وقتی تفسیر اصلی نخورد گزینه‌های بعدی آزمایش می‌شوند؛ رمزهای واقعاً
+    فارسی هم دست‌نخورده آزمایش می‌شوند و چیزی خراب نمی‌شود.
+    """
+    raw = password or ""
+    variants = [raw]
+    digits_fixed = raw.translate(FA_DIGITS)
+    if digits_fixed != raw:
+        variants.append(digits_fixed)
+    layout_fixed = digits_fixed.translate(_FA_TO_EN_LAYOUT)
+    if layout_fixed not in variants:
+        variants.append(layout_fixed)
+    return variants
 
 
 # ---------- رمز عبور ----------
@@ -113,3 +172,83 @@ def generate_api_key() -> tuple[str, str, str]:
 
 def hash_api_key(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
+
+
+# ---------- رمزِ بازیابی‌شدنی برای مدیر (نسخهٔ 1.17.0) ----------
+# مدیر سامانه باید بتواند رمز کاربران را «ببیند» (درخواست مستقیم کارفرما).
+# برای این کار نسخهٔ رمزشده‌شدهٔ رمز (نه هش) در ستون users.password_enc
+# نگه داشته می‌شود — رمزنگاری جریانی با کلید مشتق‌شده از data/secret.key،
+# فقط با کتابخانهٔ استاندارد پایتون (بدون وابستگی بیرونی) و با کد احراز
+# (HMAC) تا خرابی یا دستکاریِ داده → None برگردد نه رمز اشتباه.
+
+_ENC_PREFIX = "enc1"
+_ENC_BLOCK = 32  # اندازه بلوک keystream (بایت)
+
+
+def _enc_key() -> bytes:
+    return hashlib.sha256(b"survey-password-recovery-v1" + get_secret_key().encode()).digest()
+
+
+def encrypt_secret(plain: str) -> str:
+    """متن رمز را رمزنگاری می‌کند؛ خروجی: enc1$nonce$body$tag"""
+    key = _enc_key()
+    nonce = secrets.token_bytes(16)
+    data = (plain or "").encode("utf-8")
+
+    def keystream(idx: int) -> bytes:
+        return hmac.new(key, nonce + idx.to_bytes(8, "big"), hashlib.sha256).digest()
+
+    out = bytearray()
+    i = 0
+    while i < len(data):
+        chunk = data[i:i + _ENC_BLOCK]
+        block = keystream(i // _ENC_BLOCK)
+        out.extend(bytes(a ^ b for a, b in zip(chunk, block)))
+        i += _ENC_BLOCK
+    tag = hmac.new(key, bytes(out), hashlib.sha256).digest()[:16]
+    return f"{_ENC_PREFIX}${nonce.hex()}${bytes(out).hex()}${tag.hex()}"
+
+
+def decrypt_secret(token: str | None) -> str | None:
+    """متن رمزشده را برمی‌گرداند؛ دادهٔ خراب/جعلی → None."""
+    if not token:
+        return None
+    try:
+        scheme, nonce_hex, body_hex, tag_hex = str(token).split("$")
+        if scheme != _ENC_PREFIX:
+            return None
+        key = _enc_key()
+        body = bytes.fromhex(body_hex)
+        expected = hmac.new(key, body, hashlib.sha256).digest()[:16]
+        if not hmac.compare_digest(expected, bytes.fromhex(tag_hex)):
+            return None
+        nonce = bytes.fromhex(nonce_hex)
+
+        def keystream(idx: int) -> bytes:
+            return hmac.new(key, nonce + idx.to_bytes(8, "big"), hashlib.sha256).digest()
+
+        out = bytearray()
+        i = 0
+        while i < len(body):
+            chunk = body[i:i + _ENC_BLOCK]
+            block = keystream(i // _ENC_BLOCK)
+            out.extend(bytes(a ^ b for a, b in zip(chunk, block)))
+            i += _ENC_BLOCK
+        return bytes(out).decode("utf-8")
+    except (ValueError, TypeError):
+        return None
+
+
+def store_user_password(user, password: str) -> None:
+    """رمز کاربر را هم هش و هم نسخهٔ رمزشدهٔ بازیابی‌شدنی ذخیره می‌کند.
+
+    همهٔ نقاط تغییر رمز سامانه (ثبت‌نام، تغییر رمز، بازنشانی مدیر، seed،
+    bootstrap) باید از همین تابع استفاده کنند تا «نمایش رمز توسط مدیر»
+    همیشه به‌روز باشد.
+    """
+    user.password_hash = hash_password(password)
+    try:
+        user.password_enc = encrypt_secret(password)
+    except Exception:
+        # اگر رمزنگاری به هر دلیلی نشد، ورود همچنان کار می‌کند
+        user.password_enc = ""

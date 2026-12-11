@@ -12,6 +12,34 @@
   </div>
 </div>
 
+<!-- نوار فیلتر کاربران — نسخهٔ 1.18.0 (بازگردانی به درخواست کارفرما:
+     فیلتر بر اساس نام استان، نام یا کد ملی و نقش) -->
+<section class="card" id="usersFilterBar">
+  <h2>فیلتر کاربران</h2>
+  <div class="filters">
+    <div class="field">
+      <label for="uf_province">استان</label>
+      <select id="uf_province"><option value="">همهٔ استان‌ها</option></select>
+    </div>
+    <div class="field">
+      <label for="uf_search">نام یا کد ملی</label>
+      <input id="uf_search" type="search" class="input" placeholder="مثلاً رضایی یا ۱۲۳۴…">
+    </div>
+    <div class="field">
+      <label for="uf_role">نقش</label>
+      <select id="uf_role"><option value="">همهٔ نقش‌ها</option></select>
+    </div>
+    <div class="field">
+      <label>&nbsp;</label>
+      <div>
+        <button class="btn primary" id="btnFilter"><span class="icn">🔎</span> اعمال فیلتر</button>
+        <button class="btn" id="btnClearFilter"><span class="icn">↺</span> حذف فیلتر</button>
+      </div>
+    </div>
+  </div>
+  <p class="muted" id="filterInfo" style="margin:8px 0 0;font-size:12.5px" hidden></p>
+</section>
+
 <div class="card">
   <table class="datatable" id="usersTable">
     <thead>
@@ -178,6 +206,26 @@
         <button type="button" class="btn" id="importCancel">بستن</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- مودال نمایش رمز کاربر — ویژگی درخواستی کارفرما (نسخهٔ 1.17.0) -->
+<div class="modal-backdrop" id="pwModal" hidden>
+  <div class="modal" style="max-width:430px">
+    <h2 id="pwModalTitle">نمایش رمز کاربر</h2>
+    <p class="muted" style="margin-top:-6px">این رمز محرمانه است؛ هر بار مشاهده در «لاگ فعالیت» ثبت می‌شود.</p>
+    <div class="field">
+      <span>رمز عبور فعلی</span>
+      <div dir="ltr" id="pwModalValue" style="font-size:18px;font-weight:700;letter-spacing:1px;background:var(--soft);border-radius:9px;padding:10px 14px;-webkit-user-select:all;user-select:all"></div>
+    </div>
+    <p class="muted" id="pwModalNote" style="font-size:12px"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn primary" id="pwModalCopy">کپی رمز</button>
+      <!-- نسخهٔ 1.18.0 — برای کاربرانی که رمزشان قابل بازیابی نیست:
+           یک‌کلیک بازنشانی به rose1234 و نمایش فوری به‌جای بن‌بست «نامشخص» -->
+      <button type="button" class="btn" id="pwModalReset" hidden>بازنشانی رمز و نمایش</button>
+      <button type="button" class="btn" id="pwModalClose">بستن</button>
+    </div>
   </div>
 </div>
 {% endblock %}{% block scripts %}

@@ -262,16 +262,18 @@ def acute_options_for(db, kind: str, *, active_only: bool = True) -> list[str]:
 
 
 def ensure_acute_options(db) -> None:
-    """پر کردن اولیهٔ جدول گزینه‌های فرم حاد — idempotent.
+    """پر کردن اولیهٔ جدول گزینه‌های فرم حاد — idempotent (نسخهٔ 1.15.1).
 
     فقط وقتی برای یک kind هیچ سطری نیست، فهرست رسمی کد درج می‌شود؛
-    تغییرهای بعدی مدیر دست‌نخورده می‌مانند. (نسخهٔ 1.15.0: «شدت و فوریت»
-    هم مثل نوع خطر/نوع ارجاع از مدیریت الگو قابل ویرایش است.)
+    تغییرهای بعدی مدیر دست‌نخورده می‌مانند. گزینه‌هایی که مدیر حذف کرده
+    (سنگ‌قبر) در صورت خالی‌شدن کامل فهرست، دوباره ساخته نمی‌شوند.
     """
     from sqlalchemy import func, select
 
     from ..models import AcuteOption
+    from .tombstones import tombstone_keys
 
+    dead = tombstone_keys(db)
     for kind, defaults in (
         ("risk", ACUTE_RISK_TYPES),
         ("referral", ACUTE_REFERRAL_TYPES),
@@ -281,5 +283,8 @@ def ensure_acute_options(db) -> None:
         if count:
             continue
         for i, text in enumerate(defaults, start=1):
+            if (kind, text.strip()) in dead:
+                # مدیر این گزینه را حذف کرده — بازسازی نشود (1.15.1)
+                continue
             db.add(AcuteOption(kind=kind, text=text, display_order=i, is_active=True))
         db.commit()

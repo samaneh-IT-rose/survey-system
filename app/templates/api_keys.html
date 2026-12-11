@@ -16,6 +16,24 @@
   <button class="btn sm" id="copyKeyBtn">کپی</button>
 </div>
 
+<!-- مودال محدودهٔ مجاز کلید — نسخهٔ 1.17.0 (سند ممیزی: هر کلید فقط مجوزهای خودش) -->
+<div class="modal-backdrop" id="scopeModal" hidden>
+  <div class="modal" style="max-width:480px">
+    <h2 id="scopeModalTitle">محدودهٔ مجاز کلید</h2>
+    <p class="muted" style="margin-top:-6px">هر کلید فقط مجوزهایی دارد که تیک می‌خورد؛ هیچ تیکی = همهٔ مجوزها (کلیدهای قدیمی به همین شکل کار می‌کنند).</p>
+    <div class="permsgrid" id="scopeChecks">
+      <label class="permitem"><input type="checkbox" value="read_surveys"> خواندن فهرست نظرسنجی‌ها و الگو</label>
+      <label class="permitem"><input type="checkbox" value="read_details"> مشاهدهٔ جزئیات هر رکورد</label>
+      <label class="permitem"><input type="checkbox" value="create_survey"> ثبت نظرسنجی جدید</label>
+      <label class="permitem"><input type="checkbox" value="read_dashboard"> مشاهدهٔ آمار داشبورد</label>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn primary" id="scopeSave">ذخیره</button>
+      <button type="button" class="btn" id="scopeCancel">انصراف</button>
+    </div>
+  </div>
+</div>
+
 <div class="card">
   <table class="datatable" id="keysTable">
     <thead>
@@ -23,6 +41,7 @@
         <th>#</th>
         <th>نام سیستم متصل</th>
         <th>شناسهٔ کلید</th>
+        <th>محدودهٔ مجاز</th>
         <th>وضعیت</th>
         <th>آخرین استفاده</th>
         <th>عملیات</th>

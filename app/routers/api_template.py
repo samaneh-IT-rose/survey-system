@@ -14,6 +14,7 @@ from ..database import get_db
 from ..forms_registry import form_by_key
 from ..models import AcuteOption, ContactOption, Question, User
 from ..services.form_template import contacts_for_form, questions_for_form
+from ..services.tombstones import tombstone_add, tombstone_clear
 from ..utils.activity import log_activity
 
 # توجه: گارد «مدیر سامانه» فقط روی نقاط نوشتن (POST/PATCH) است؛ نقاط خواندن
@@ -64,6 +65,8 @@ def create_question(payload: dict, request: Request, user: User = Depends(api_ad
     actives = questions_for_form(db, key)
     q = Question(text=text, display_order=int(len(actives) + 1), is_active=True, form_keys=key)
     db.add(q)
+    # اگر این متن قبلاً حذف شده بود و مدیر عمداً برگردانده — سنگ‌قبر پاک شود
+    tombstone_clear(db, "q", text)
     db.commit()
     log_activity(db, request, user, "template_question_create", f"سؤال {q.id} (فرم {key}): {text[:80]}")
     db.refresh(q)
@@ -91,6 +94,8 @@ def delete_question(qid: int, request: Request, user: User = Depends(api_admin),
         )
     text = q.text
     db.delete(q)
+    # سنگ‌قبر — تا همگام‌سازی استارت/آپدیت این متن رسمی را دوباره نسازد (1.15.1)
+    tombstone_add(db, "q", text)
     db.commit()
     log_activity(db, request, user, "template_question_delete", f"حذف سؤال {qid}: {text[:80]}")
     return {"message": "سؤال حذف شد."}
@@ -101,6 +106,7 @@ def update_question(qid: int, payload: dict, request: Request, user: User = Depe
     q = db.get(Question, qid)
     if q is None:
         raise HTTPException(404, detail={"message": "سؤال یافت نشد."})
+    old_text = q.text
     if "text" in payload:
         text = str(payload.get("text") or "").strip()
         if not (2 <= len(text) <= 300):
@@ -113,6 +119,11 @@ def update_question(qid: int, payload: dict, request: Request, user: User = Depe
             q.display_order = int(payload["display_order"])
         except (TypeError, ValueError):
             pass
+    # نسخهٔ 1.15.1 — متن قدیمی سنگ‌قبر شود تا بازسازی نشود؛ متن جدید اگر
+    # قبلاً حذف شده بود و مدیر عمداً به آن برگشته، سنگ‌قبرش پاک شود.
+    if q.text != old_text:
+        tombstone_add(db, "q", old_text)
+        tombstone_clear(db, "q", q.text)
     db.commit()
     log_activity(db, request, user, "template_question_update", f"سؤال {qid}")
     db.refresh(q)
@@ -168,12 +179,19 @@ def bulk_questions(payload: dict, request: Request, user: User = Depends(api_adm
     existing = list(questions_for_form(db, key))
     for i, text in enumerate(texts):
         if i < len(existing):
+            if existing[i].text != text:
+                # متن قدیمی این ردیف سنگ‌قبر شود تا بازسازی نشود (1.15.1)
+                tombstone_add(db, "q", existing[i].text)
             existing[i].text = text
             existing[i].is_active = True
         else:
             db.add(Question(text=text, display_order=1000 + i, is_active=True, form_keys=key))
+    for t in texts:
+        tombstone_clear(db, "q", t)
     for extra in existing[len(texts):]:
         extra.is_active = False
+        # ردیف‌هایی که مدیر عمداً از جای‌گذاری گروهی حذف کرده — دیگر بازسازی نشوند
+        tombstone_add(db, "q", extra.text)
     db.flush()
 
     for i, q in enumerate(questions_for_form(db, key), start=1):
@@ -223,6 +241,7 @@ def create_contact(payload: dict, request: Request, user: User = Depends(api_adm
         form_keys=key,
     )
     db.add(c)
+    tombstone_clear(db, "c", text)
     db.commit()
     log_activity(db, request, user, "template_contact_update", f"افزودن وضعیت تماس (فرم {key}): {text[:80]}")
     db.refresh(c)
@@ -234,6 +253,7 @@ def update_contact(cid: int, payload: dict, request: Request, user: User = Depen
     c = db.get(ContactOption, cid)
     if c is None:
         raise HTTPException(404, detail={"message": "وضعیت تماس یافت نشد."})
+    old_text = c.text
     if "text" in payload:
         text = str(payload.get("text") or "").strip()
         if not (2 <= len(text) <= 300):
@@ -243,6 +263,9 @@ def update_contact(cid: int, payload: dict, request: Request, user: User = Depen
         c.is_active = bool(payload["is_active"])
     if "requires_answers" in payload:
         c.requires_answers = bool(payload["requires_answers"])
+    if c.text != old_text:
+        tombstone_add(db, "c", old_text)
+        tombstone_clear(db, "c", c.text)
     db.commit()
     log_activity(db, request, user, "template_contact_update", f"وضعیت تماس {cid}")
     db.refresh(c)
@@ -268,6 +291,8 @@ def delete_contact(cid: int, request: Request, user: User = Depends(api_admin), 
         )
     text = c.text
     db.delete(c)
+    # سنگ‌قبر — تا همگام‌سازی این متن رسمی را دوباره نسازد (1.15.1)
+    tombstone_add(db, "c", text)
     db.commit()
     log_activity(db, request, user, "template_contact_delete", f"حذف وضعیت تماس {cid}: {text[:80]}")
     return {"message": "وضعیت تماس حذف شد."}
@@ -298,6 +323,8 @@ def bulk_contacts(payload: dict, request: Request, user: User = Depends(api_admi
     existing = list(contacts_for_form(db, key))
     for i, text in enumerate(texts):
         if i < len(existing):
+            if existing[i].text != text:
+                tombstone_add(db, "c", existing[i].text)
             existing[i].text = text
             existing[i].is_active = True
             if i < len(flags):
@@ -309,8 +336,11 @@ def bulk_contacts(payload: dict, request: Request, user: User = Depends(api_admi
                 display_order=1000 + i,
                 form_keys=key,
             ))
+    for t in texts:
+        tombstone_clear(db, "c", t)
     for extra in existing[len(texts):]:
         extra.is_active = False
+        tombstone_add(db, "c", extra.text)
     db.flush()
 
     for i, c in enumerate(contacts_for_form(db, key), start=1):
@@ -394,6 +424,7 @@ def create_acute_option(payload: dict, request: Request, user: User = Depends(ap
     order = len(acute_options_for(db, k, active_only=False)) + 1
     o = AcuteOption(kind=k, text=text, display_order=order, is_active=True)
     db.add(o)
+    tombstone_clear(db, k, text)
     db.commit()
     db.refresh(o)
     log_activity(db, request, user, "template_acute_create", f"افزودن گزینهٔ فرم حاد ({k}): {text}")
@@ -405,6 +436,7 @@ def update_acute_option(oid: int, payload: dict, request: Request, user: User = 
     o = db.get(AcuteOption, oid)
     if o is None:
         raise HTTPException(404, detail={"message": "گزینه یافت نشد."})
+    old_text = o.text
     if "text" in payload:
         text = str(payload.get("text") or "").strip()
         if len(text) < 2:
@@ -417,6 +449,9 @@ def update_acute_option(oid: int, payload: dict, request: Request, user: User = 
         o.text = text
     if "is_active" in payload:
         o.is_active = bool(payload.get("is_active"))
+    if o.text != old_text:
+        tombstone_add(db, o.kind, old_text)
+        tombstone_clear(db, o.kind, o.text)
     db.commit()
     log_activity(db, request, user, "template_acute_update", f"ویرایش گزینهٔ فرم حاد ({o.kind}) {oid}")
     return serialize_acute_option(o)
@@ -434,6 +469,8 @@ def delete_acute_option(oid: int, request: Request, user: User = Depends(api_adm
         raise HTTPException(404, detail={"message": "گزینه یافت نشد."})
     text, kind = o.text, o.kind
     db.delete(o)
+    # سنگ‌قبر — تا seed خودکار این گزینه را دوباره نسازد (1.15.1)
+    tombstone_add(db, kind, text)
     db.commit()
     log_activity(db, request, user, "template_acute_delete", f"حذف گزینهٔ فرم حاد ({kind}): {text}")
     return {"message": "گزینه حذف شد."}

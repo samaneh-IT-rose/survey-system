@@ -37,7 +37,7 @@ from ..services.users_import import (
     validate_forms_csv as _validate_forms_csv,
 )
 from ..utils.activity import log_activity
-from ..utils.security import hash_password
+from ..utils.security import decrypt_secret, store_user_password
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -105,6 +105,8 @@ def serialize_user(u: User) -> dict:
         "notes": u.notes,
         "is_active": u.is_active,
         "must_change_password": u.must_change_password,
+        # نسخهٔ 1.17.0 — آیا رمزِ بازیابی‌شدنی (قابل نمایش به مدیر) ذخیره شده؟
+        "has_password_enc": u.has_recoverable_password,
         "created_at": u.created_at.isoformat() if u.created_at else None,
         "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,
     }
@@ -218,7 +220,6 @@ def create_user(payload: dict, admin: User = Depends(api_admin), db: Session = D
         level=level,
         permissions=",".join(perms) if perms is not None else "",
         allowed_forms=",".join(allowed_forms) if allowed_forms is not None else "",
-        password_hash=hash_password(password),
         must_change_password=bool(payload.get("must_change_password", True)),
         national_id=profile.get("national_id", ""),
         province_name=profile.get("province_name", ""),
@@ -228,6 +229,7 @@ def create_user(payload: dict, admin: User = Depends(api_admin), db: Session = D
         department=profile.get("department", ""),
         notes=profile.get("notes", ""),
     )
+    store_user_password(user, password)
     db.add(user)
     db.commit()
     role_label = role_row(db, role).name if role_row(db, role) else role
@@ -312,7 +314,7 @@ def update_user(user_id: int, payload: dict, admin: User = Depends(api_admin), d
         password = str(payload["password"] or "")
         if len(password) < 6:
             raise HTTPException(422, detail={"message": "رمز عبور باید حداقل ۶ نویسه باشد."})
-        user.password_hash = hash_password(password)
+        store_user_password(user, password)
         user.must_change_password = True
         changes.append("بازنشانی رمز")
 
@@ -363,6 +365,76 @@ def delete_user(user_id: int, admin: User = Depends(api_admin), db: Session = De
     db.commit()
     log_activity(db, None, admin, "user_delete", f"حذف کاربر {username} ({full_name})")
     return {"message": f"کاربر «{username}» حذف شد."}
+
+
+@router.get("/{user_id}/password")
+def view_user_password(
+    user_id: int,
+    request: Request,
+    admin: User = Depends(api_admin),
+    db: Session = Depends(get_db),
+):
+    """نمایش رمز کاربر به مدیر سامانه — ویژگی درخواستی کارفرما (نسخهٔ 1.17.0).
+
+    فقط سطح «مدیر سامانه»؛ هر بار دیدن رمز در لاگ فعالیت ثبت می‌شود
+    (بدون نوشتن خود رمز در لاگ). اگر رمز پیش از این نسخه تنظیم شده و هنوز
+    بازنشانی نشده باشد، مقدار نامشخص برمی‌گردد — مدیر می‌تواند رمز جدید
+    بگذارد و بلافاصله آن را ببیند.
+    """
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, detail={"message": "کاربر یافت نشد."})
+    password = decrypt_secret(getattr(user, "password_enc", "") or "")
+    log_activity(
+        db, request, admin, "password_viewed",
+        f"مشاهدهٔ رمز کاربر {user.username} توسط مدیر",
+    )
+    if password is None:
+        return {
+            "user_id": user.id,
+            "username": user.username,
+            "password": None,
+            "message": "رمز این کاربر قابل نمایش نیست (پیش از این نسخه تنظیم شده یا تغییرکرده است). با «بازنشانی رمز» رمز جدید بگذارید تا نمایش داده شود.",
+        }
+    return {
+        "user_id": user.id,
+        "username": user.username,
+        "password": password,
+        "message": "",
+    }
+
+
+@router.post("/{user_id}/password/reset")
+def reset_and_show_password(
+    user_id: int,
+    request: Request,
+    admin: User = Depends(api_admin),
+    db: Session = Depends(get_db),
+):
+    """بازنشانی رمز کاربر به رمز استاندارد سامانه + نمایش فوری — نسخهٔ 1.18.0.
+
+    خروج از بن‌بست «نامشخص»: کاربرانی که رمزشان پیش از نسخهٔ 1.17.0 عوض شده
+    بود قابل بازیابی نبودند؛ حالا مدیر با یک کلیک رمز او را به rose1234
+    بازنشانی می‌کند و همان لحظه رمز را می‌بیند. کاربر در ورود بعدی مجبور به
+    ساختن رمز خودش است (must_change_password) — همان رفتار «بازنشانی رمز» فعلی.
+    """
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, detail={"message": "کاربر یافت نشد."})
+    new_password = "rose1234"
+    store_user_password(user, new_password)
+    user.must_change_password = True
+    db.commit()
+    log_activity(
+        db, request, admin, "password_reset",
+        f"بازنشانی رمز کاربر {user.username} به رمز یکسان برای نمایش (کاربر در ورود بعدی رمز جدید می‌سازد)",
+    )
+    return {
+        "user_id": user.id,
+        "username": user.username,
+        "password": new_password,
+        "message": "رمز به rose1234 بازنشانی شد؛ کاربر در ورود بعدی باید رمز جدیدی برای خودش بسازد.",
+    }
 
 
 # ---------- ورود گروهی کاربران از فایل اکسل (نسخهٔ 1.7.0) ----------

@@ -46,7 +46,7 @@ d=json.load(open('$1'))
 $2"; }
 
 echo "== 0) بوت و نسخه =="
-chk "healthz نسخهٔ 1.15.0" "1.15.0" "$(curl -s http://127.0.0.1:3010/healthz | $VPY -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
+chk "healthz نسخهٔ جدید" "1.16.0" "$(curl -s http://127.0.0.1:3010/healthz | $VPY -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
 
 echo "== 1) صفحهٔ ورود — نشان چشم و بدون تاریخ =="
 LOGIN=$(curl -s "$B/login")
@@ -194,7 +194,8 @@ chk "مسئول اجرایی API داشبورد → ۴۰۳" "403" "$(curl -s -b 
 chk "مسئول اجرایی صفحهٔ ثبت ۱۶۰۵ را دارد" "200" "$(curl -s -b "$CE" -o /dev/null -w '%{http_code}' "$B/form/tel1605")"
 QS_TEL=$(curl -s -b "$CA" "$B/api/template/questions?form=tel1605" | $VPY -c 'import json,sys; print(len(json.load(sys.stdin)))')
 QS_NAV=$(curl -s -b "$CA" "$B/api/template/questions?form=navatel" | $VPY -c 'import json,sys; print(len(json.load(sys.stdin)))')
-chk "سؤال‌های مشترک ۱۶۰۵ و نواتل" "yes" "$([ "$QS_TEL" = "$QS_NAV" ] && echo yes || echo no)"
+chk "۱۶۰۵: ۸ سؤال" "8" "$QS_TEL"
+chk "نواتل: ۶ سؤال (بدون دو سؤال حذف‌شده)" "6" "$QS_NAV"
 chk "فرم فردی سؤال‌های جدا دارد" "yes" "$([ "$QS_TEL" != "$(curl -s -b "$CA" "$B/api/template/questions?form=individual" | $VPY -c 'import json,sys; print(len(json.load(sys.stdin)))')" ] && echo yes || echo no)"
 
 echo "== 13) خروجی اکسل و PDF =="

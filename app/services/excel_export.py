@@ -28,6 +28,20 @@ CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True)
 RIGHT = Alignment(horizontal="right", vertical="center", wrap_text=True)
 
 
+# ── محافظت از تزریق فرمول اکسل — سند ممیزی APP-04 (نسخهٔ 1.19.0) ──
+# مقدار متنیِ شروعشونده با = + - @ یا tab/CR وقتی در اکسل باز و ویرایش شود
+# می‌تواند به‌صورت فرمول اجرا شود (مثل =HYPERLINK یا =cmd|...). چنین مقداری
+# با پیشوند تک‌کوتیشن امن می‌شود تا همیشه «متن» بماند. اعداد واقعی (نمرهٔ
+# سؤال‌ها) دست‌نخورده می‌مانند و تاریخ‌های شمسی با رقم شروع می‌شوند — بی‌تأثیر.
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe_excel_value(v):
+    if isinstance(v, str) and v.startswith(_FORMULA_PREFIXES):
+        return "'" + v
+    return v
+
+
 def _qid_of(form_questions: dict[str, list[Question]], form_key: str, q_text: str) -> int | None:
     """شناسهٔ سؤال از بلوک سؤال‌های همان فرم — بر اساس متن."""
     for q in form_questions.get(form_key, []):
@@ -193,7 +207,7 @@ def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
             gdate_to_jalali_str(s.created_at.date()) if s.created_at else "",
         ]
         for col, v in enumerate(values, start=1):
-            c = ws.cell(row=i + 2, column=col, value=v)
+            c = ws.cell(row=i + 2, column=col, value=_safe_excel_value(v))
             c.font = BODY_FONT
             c.border = BORDER
             c.alignment = CENTER if col in (1, 4, 5, 8) else RIGHT

@@ -28,7 +28,7 @@ from ..constants import (
 )
 from ..forms_registry import form_by_key
 from ..models import User
-from ..utils.security import hash_password
+from ..utils.security import store_user_password
 
 VALID_USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.]{3,60}$")
 
@@ -208,7 +208,11 @@ def import_users_from_bytes(
             nid = norm_digits(cell("national_id"), zfill=10)[:10]
             phone = norm_digits(cell("phone"), zfill=11)[:15]
             full_name = norm_text(cell("full_name"), 120)
-            province = norm_text(cell("province_name"), 80)
+            # نسخهٔ 1.17.0: نام استان با تطبیق نرم به نام رسمی جدول استان‌ها
+            # یکدست می‌شود (مثل «کهگیلویه و بویر احمد» اکسل → «کهگیلویه و بویراحمد»)
+            from .geo import normalize_province_name
+
+            province = normalize_province_name(norm_text(cell("province_name"), 80), db)
             department = norm_text(cell("department"), 80)
             notes = norm_text(cell("notes"), 1000)
             if not any([nid, phone, full_name, province, notes]):
@@ -238,7 +242,6 @@ def import_users_from_bytes(
                 level=level,
                 permissions="",
                 allowed_forms=forms_csv,
-                password_hash=hash_password(password),
                 must_change_password=True,
                 national_id=nid,
                 province_name=province,
@@ -249,6 +252,9 @@ def import_users_from_bytes(
                 department=department,
                 notes=notes,
             )
+            # نسخهٔ 1.17.0: رمز اولیه هم به‌صورت بازیابی‌شدنی (رمزشده) ذخیره می‌شود
+            # تا مدیر سامانه بتواند آن را در صفحهٔ کاربران ببیند
+            store_user_password(user, password)
             db.add(user)
             db.commit()
             created.append(

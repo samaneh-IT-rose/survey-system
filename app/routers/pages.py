@@ -10,7 +10,7 @@ from ..auth import page_admin, page_require_perm, page_require_section
 from ..config import APP_PREFIX, APP_TITLE, BASE_DIR, LOGO_URL, ORG_NAME
 from ..constants import PERM_EDIT, PERM_PRINT, PERM_VIEW
 from ..database import get_db
-from ..forms_registry import enabled_forms
+from ..forms_registry import all_forms, enabled_forms
 from ..models import Survey, User
 from ..utils.jalali import gregorian_to_jalali, is_jalali_leap, today_jalali_str
 
@@ -218,7 +218,9 @@ def template_page(request: Request, user: User = Depends(page_admin)):
     حضوری): فهرست «نوع خطر» و «نوع ارجاع» — همه از همین صفحه قابل
     ویرایش/افزودن/حذف‌اند.
     """
-    forms = enabled_forms()
+    # نسخهٔ 1.15.1 — همهٔ فرم‌ها حتی غیرفعال‌ها (مثل فرم تلفنی قدیمی tel) در
+    # dropdown مدیریت الگو هستند تا «ویرایش سؤال‌های همهٔ فرم‌ها» کامل باشد.
+    forms = all_forms()
     return templates.TemplateResponse(request, "template_admin.html", _ctx(user, page_title="مدیریت الگوی فرم", forms=forms))
 
 

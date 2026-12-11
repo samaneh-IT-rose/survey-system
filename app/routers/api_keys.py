@@ -18,6 +18,24 @@ from ..utils.security import generate_api_key
 
 router = APIRouter(prefix="/api/keys", tags=["api-keys"])
 
+VALID_SCOPES = tuple(ApiKey.SCOPE_LABELS.keys())
+
+
+def _clean_scopes(payload_scopes) -> list[str] | None:
+    """محدوده‌های ارسالی — None یعنی در درخواست نیامده؛ خالی یعنی همهٔ مجوزها."""
+    if payload_scopes is None:
+        return None
+    if not isinstance(payload_scopes, (list, tuple)):
+        raise HTTPException(422, detail={"message": "محدوده‌ها باید فهرست باشند."})
+    out: list[str] = []
+    for s in payload_scopes:
+        scope = str(s).strip()
+        if scope not in VALID_SCOPES:
+            raise HTTPException(422, detail={"message": f"محدودهٔ «{scope}» معتبر نیست."})
+        if scope not in out:
+            out.append(scope)
+    return out
+
 
 def serialize_key(k: ApiKey) -> dict:
     return {
@@ -25,6 +43,8 @@ def serialize_key(k: ApiKey) -> dict:
         "name": k.name,
         "key_prefix": k.key_prefix,
         "is_active": k.is_active,
+        # نسخهٔ 1.17.0 — محدودهٔ مجاز؛ خالی یعنی همهٔ مجوزها (کلید قدیمی)
+        "scopes": k.scope_keys,
         "created_at": k.created_at.isoformat() if k.created_at else None,
         "last_used_at": k.last_used_at.isoformat() if k.last_used_at else None,
     }
@@ -43,10 +63,14 @@ def create_key(payload: dict, admin: User = Depends(api_admin), db: Session = De
         raise HTTPException(422, detail={"message": "نام سیستم متصل باید بین ۲ تا ۱۲۰ نویسه باشد."})
 
     key, key_hash, key_prefix = generate_api_key()
+    scopes = _clean_scopes(payload.get("scopes"))
     item = ApiKey(name=name, key_hash=key_hash, key_prefix=key_prefix)
+    if scopes is not None:
+        item.scopes = ",".join(scopes)
     db.add(item)
     db.commit()
-    log_activity(db, None, admin, "apikey_create", f"کلید جدید برای «{name}»")
+    scope_txt = "محدوده: " + ("، ".join(item.scope_keys) if item.scope_keys else "همهٔ مجوزها")
+    log_activity(db, None, admin, "apikey_create", f"کلید جدید برای «{name}» — {scope_txt}")
     db.refresh(item)
     return {
         "message": "کلید ساخته شد. این کلید فقط همین یک‌بار نمایش داده می‌شود — همین حالا کپی کن!",
@@ -60,16 +84,28 @@ def update_key(key_id: int, payload: dict, admin: User = Depends(api_admin), db:
     item = db.get(ApiKey, key_id)
     if item is None:
         raise HTTPException(404, detail={"message": "کلید یافت نشد."})
-    if "is_active" not in payload:
+    changes: list[str] = []
+    if "is_active" in payload:
+        active = bool(payload["is_active"])
+        if active != item.is_active:
+            item.is_active = active
+            changes.append("فعال" if active else "غیرفعال")
+    if "scopes" in payload:
+        scopes = _clean_scopes(payload.get("scopes"))
+        new_raw = ",".join(scopes or [])
+        if new_raw != (item.scopes or ""):
+            item.scopes = new_raw
+            changes.append("محدوده → " + ("، ".join(item.scope_keys) if item.scope_keys else "همهٔ مجوزها"))
+    if not changes:
         raise HTTPException(422, detail={"message": "پارامتری برای تغییر ارسال نشده است."})
-    item.is_active = bool(payload["is_active"])
     db.commit()
+    action = "apikey_revoke" if "غیرفعال" in changes else "apikey_update"
     log_activity(
         db,
         None,
         admin,
-        "apikey_revoke" if not item.is_active else "apikey_create",
-        f"کلید «{item.name}» {'غیرفعال' if not item.is_active else 'فعال'} شد",
+        action,
+        f"کلید «{item.name}»: {'، '.join(changes)}",
     )
     db.refresh(item)
     return {"message": "وضعیت کلید به‌روزرسانی شد.", "record": serialize_key(item)}

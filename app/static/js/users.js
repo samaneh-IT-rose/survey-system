@@ -125,6 +125,16 @@
     };
     act.appendChild(bPass);
 
+    // نسخهٔ 1.17.0 — «نمایش رمز»: مدیر سامانه می‌تواند رمز فعلی کاربر را ببیند
+    var bView = document.createElement("button");
+    bView.className = "btn sm";
+    bView.textContent = "نمایش رمز";
+    bView.title = u.has_password_enc
+      ? "نمایش رمز فعلی این کاربر (در لاگ فعالیت ثبت می‌شود)"
+      : "رمز این کاربر فعلاً قابل بازیابی نیست؛ با «نمایش رمز» می‌توانید یک‌کلیکی بازنشانی کنید و رمز را ببینید";
+    bView.onclick = function () { viewPassword(u); };
+    act.appendChild(bView);
+
     var bToggle = document.createElement("button");
     bToggle.className = "btn sm " + (u.is_active ? "danger" : "primary");
     bToggle.textContent = u.is_active ? "غیرفعال" : "فعال";
@@ -158,10 +168,170 @@
 
   function load() {
     S.fetchJSON(S.api("/users")).then(function (rows) {
-      T.innerHTML = "";
-      rows.forEach(function (u) { T.appendChild(row(u)); });
+      ALL = rows || [];
+      fillUserProvinceFilter();
+      applyFilters();
     }).catch(function (e) { S.toast(e.message, "error"); });
   }
+
+  // ---------- فیلتر کاربران — نسخهٔ 1.18.0 (بازگردانی به درخواست کارفرما) ----------
+  // فیلتر بر اساس: نام استان، نام یا کد ملی (و نام کاربری)، نقش — سمت کارفرما
+  var ALL = [];
+  var ufProvince = document.getElementById("uf_province");
+  var ufSearch = document.getElementById("uf_search");
+  var ufRole = document.getElementById("uf_role");
+  var filterInfo = document.getElementById("filterInfo");
+
+  // ارقام فارسی (۰-۹) و عربی (٠-٩) → لاتین — تا جست‌وجوی کد ملی با هر کیبوردی جواب دهد
+  var FA_AR_DIGITS = "\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9" +
+                     "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669";
+  function faToEnDigits(s) {
+    return String(s || "").replace(/[\u06F0-\u06F9\u0660-\u0669]/g, function (d) {
+      return String(FA_AR_DIGITS.indexOf(d) % 10);
+    });
+  }
+
+  // استان‌های فیلتر = فهرست رسمی استان‌ها + استان‌های واقعی کاربران موجود
+  // (مثل استان‌های ورود دستی/اکسل با املای قدیمی — تا از فیلتر جا نیفتند)
+  function fillUserProvinceFilter() {
+    var selected = ufProvince.value;
+    var names = {};
+    PROVINCES.forEach(function (p) { names[p.name] = true; });
+    ALL.forEach(function (u) { if (u.province_name) names[u.province_name] = true; });
+    var list = Object.keys(names).sort(function (a, b) { return a.localeCompare(b, "fa"); });
+    var first = ufProvince.querySelector("option[value='']");
+    ufProvince.innerHTML = "";
+    if (first) ufProvince.appendChild(first);
+    list.forEach(function (n) {
+      var opt = document.createElement("option");
+      opt.value = n;
+      opt.textContent = n;
+      ufProvince.appendChild(opt);
+    });
+    if (selected && list.indexOf(selected) !== -1) ufProvince.value = selected;
+  }
+
+  function fillUserRoleFilter() {
+    var selected = ufRole.value;
+    var first = ufRole.querySelector("option[value='']");
+    ufRole.innerHTML = "";
+    if (first) ufRole.appendChild(first);
+    ROLES.forEach(function (r) {
+      var opt = document.createElement("option");
+      opt.value = r.key;
+      opt.textContent = r.name;
+      ufRole.appendChild(opt);
+    });
+    if (selected) ufRole.value = selected;
+  }
+
+  function applyFilters() {
+    var prov = ufProvince.value;
+    var q = faToEnDigits(ufSearch.value.trim().toLowerCase());
+    var role = ufRole.value;
+    var rows = ALL.filter(function (u) {
+      if (prov && (u.province_name || "") !== prov) return false;
+      if (role && u.role !== role) return false;
+      if (q) {
+        var hay = faToEnDigits(String(u.full_name || "") + " " + String(u.national_id || "") + " " + String(u.username || "")).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+    T.innerHTML = "";
+    rows.forEach(function (u) { T.appendChild(row(u)); });
+    var filtered = prov || q || role;
+    filterInfo.hidden = !filtered;
+    if (filtered) {
+      filterInfo.textContent = "نمایش " + rows.length + " کاربر از " + ALL.length + " کاربر (بر اساس فیلتر).";
+      if (!rows.length) filterInfo.textContent = "هیچ کاربری با این فیلتر پیدا نشد — «حذف فیلتر» را بزنید.";
+    }
+  }
+
+  document.getElementById("btnFilter").onclick = applyFilters;
+  document.getElementById("btnClearFilter").onclick = function () {
+    ufProvince.value = "";
+    ufSearch.value = "";
+    ufRole.value = "";
+    applyFilters();
+  };
+  ufSearch.addEventListener("input", applyFilters);
+  ufProvince.addEventListener("change", applyFilters);
+  ufRole.addEventListener("change", applyFilters);
+  fillUserRoleFilter();
+
+  // ---------- نمایش رمز کاربر — نسخهٔ 1.17.0 + رفع «نامشخص» در 1.18.0 ----------
+  var pwModal = document.getElementById("pwModal");
+  var pwResetBtn = document.getElementById("pwModalReset");
+  var pwCurrentUser = null;
+  function showPasswordText(text, note) {
+    document.getElementById("pwModalValue").textContent = text;
+    document.getElementById("pwModalNote").textContent = note;
+    pwResetBtn.hidden = true;
+  }
+  function viewPassword(u) {
+    pwCurrentUser = u;
+    var valEl = document.getElementById("pwModalValue");
+    var noteEl = document.getElementById("pwModalNote");
+    document.getElementById("pwModalTitle").textContent = "نمایش رمز — " + u.full_name;
+    valEl.textContent = "…";
+    noteEl.textContent = "";
+    pwResetBtn.hidden = true;
+    pwModal.hidden = false;
+    S.fetchJSON(S.api("/users/" + u.id + "/password")).then(function (res) {
+      if (res.password) {
+        showPasswordText(res.password, "کاربر با این رمز وارد می‌شود؛ اگر لازم است از دکمهٔ «بازنشانی رمز» عوضش کنید.");
+      } else {
+        // نسخهٔ 1.18.0 — به‌جای بن‌بست «نامشخص»: بازنشانی یک‌کلیکی و نمایش فوری
+        showPasswordText("— نامشخص —", res.message || "رمز این کاربر قابل بازیابی نیست (پیش از این نسخه عوض شده است). با دکمهٔ زیر رمز به rose1234 بازنشانی می‌شود و همین‌جا نمایش داده می‌شود؛ کاربر در ورود بعدی رمز خودش را می‌سازد.");
+        pwResetBtn.hidden = false;
+      }
+    }).catch(function (e) {
+      pwModal.hidden = true;
+      S.toast(e.message, "error");
+    });
+  }
+  // بازنشانی رمز از داخل مودال نمایش — نسخهٔ 1.18.0
+  pwResetBtn.onclick = function () {
+    if (!pwCurrentUser) return;
+    if (!confirm("رمز «" + pwCurrentUser.full_name + "\" (" + pwCurrentUser.username + ") به rose1234 بازنشانی شود؟\n\nهمان لحظه رمز نمایش داده می‌شود و کاربر در ورود بعدی باید رمز جدیدی برای خودش بسازد.")) return;
+    pwResetBtn.disabled = true;
+    S.fetchJSON(S.api("/users/" + pwCurrentUser.id + "/password/reset"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    }).then(function (res) {
+      pwResetBtn.disabled = false;
+      showPasswordText(res.password, res.message || "");
+      S.toast("رمز بازنشانی شد و نمایش داده شد.", "ok");
+      load();
+    }).catch(function (e) {
+      pwResetBtn.disabled = false;
+      S.toast(e.message, "error");
+    });
+  };
+  document.getElementById("pwModalClose").onclick = function () { pwModal.hidden = true; };
+  document.getElementById("pwModalCopy").onclick = function () {
+    var text = document.getElementById("pwModalValue").textContent;
+    if (!text || text === "…" || text === "— نامشخص —") return;
+    function fallbackCopy() {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); S.toast("رمز کپی شد.", "ok"); } catch (e) { S.toast("کپی نشد — دستی انتخاب و کپی کنید.", "error"); }
+      document.body.removeChild(ta);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        S.toast("رمز کپی شد.", "ok");
+      }).catch(fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+  };
 
   function checkedBoxes(containerId) {
     var out = [];
