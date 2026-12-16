@@ -36,8 +36,12 @@ def _fa_datetime(dtval):
 
 def serialize_survey(s: Survey) -> dict:
     co = s.contact_option
+    from ..services.workshop import parse_workshop_data
+
     return {
         "id": s.id,
+        # کد پیگیری یکتا و ثابت — نسخهٔ 1.20.0
+        "tracking_code": s.tracking_code or "",
         "form_key": s.form_key or DEFAULT_FORM_KEY,
         "form_title": form_title(s.form_key),
         "first_name": s.first_name,
@@ -60,6 +64,8 @@ def serialize_survey(s: Survey) -> dict:
         "criticism": getattr(s, "criticism", "") or "",
         # دادهٔ اختصاصی فرم مورد حاد (JSON → dict) — برای بقیهٔ فرم‌ها ساختار خالی
         "acute_data": parse_acute_data(getattr(s, "acute_data", "") or ""),
+        # دادهٔ اختصاصی سایر فرم‌ها (فرم کارگاه) — نسخهٔ 1.20.0
+        "extra_data": parse_workshop_data(getattr(s, "extra_data", "") or "") if (s.form_key or "") == "workshop" else {},
         "contact_option": (
             {"id": co.id, "text": co.text, "requires_answers": co.requires_answers}
             if co
@@ -92,6 +98,8 @@ def _save_answers(db: Session, survey: Survey, clean: dict) -> None:
 
     db.execute(sa_delete(SurveyAnswer).where(SurveyAnswer.survey_id == survey.id))
     db.flush()
+    # مقیاس امتیاز به تفکیک فرم — فرم کارگاه چهارگزینه‌ای است (نسخهٔ 1.20.0)
+    rating_map = clean.get("rating_map") or RATING_LABEL_TO_SCORE
     for item in clean["answers"]:
         question_text = next(
             (q.text for q in clean["active_questions"] if q.id == item["question_id"]),
@@ -103,7 +111,7 @@ def _save_answers(db: Session, survey: Survey, clean: dict) -> None:
                 question_id=item["question_id"],
                 question_text=question_text,
                 value_label=item["value"],
-                value_score=RATING_LABEL_TO_SCORE[item["value"]],
+                value_score=rating_map[item["value"]],
             )
         )
 
@@ -125,6 +133,10 @@ def create_survey(payload: dict, request: Request, user: User = Depends(api_requ
     from ..services.acute import acute_data_to_json
 
     acute_json = acute_data_to_json(clean["acute_data"]) if clean.get("acute_data") is not None else ""
+    # دادهٔ اختصاصی سایر فرم‌ها (فرم کارگاه) — نسخهٔ 1.20.0
+    from ..services.workshop import workshop_data_to_json
+
+    extra_json = workshop_data_to_json(clean["extra_data"]) if clean.get("extra_data") else ""
 
     # کاربرِ دارای استان فقط فرمِ استان خودش را می‌تواند ثبت کند (نسخهٔ 1.8.0)
     scoped_pid = province_scope_id(user, db)
@@ -153,14 +165,25 @@ def create_survey(payload: dict, request: Request, user: User = Depends(api_requ
         supervisor_signature=clean.get("supervisor_signature", ""),
         criticism=clean.get("criticism", ""),
         acute_data=acute_json,
+        extra_data=extra_json,
     )
     db.add(survey)
     db.flush()
+    # کد پیگیری یکتا و ثابت — نسخهٔ 1.20.0 (سفارش کارفرما)
+    from ..services.tracking import generate_tracking_code
+
+    survey.tracking_code = generate_tracking_code(db)
+    db.flush()
     _save_answers(db, survey, clean)
     db.commit()
-    log_activity(db, request, user, "survey_create", f"رکورد {survey.id} — {survey.first_name} {survey.last_name}")
+    log_activity(db, request, user, "survey_create", f"رکورد {survey.id} ({survey.tracking_code}) — {survey.first_name} {survey.last_name}")
     fresh = db.scalars(select(Survey).where(Survey.id == survey.id)).unique().one()
-    return {"id": fresh.id, "message": "فرم با موفقیت ذخیره شد.", "record": serialize_survey(fresh)}
+    return {
+        "id": fresh.id,
+        "tracking_code": fresh.tracking_code,
+        "message": f"فرم با موفقیت ذخیره شد. کد پیگیری: {fresh.tracking_code}",
+        "record": serialize_survey(fresh),
+    }
 
 
 @router.get("")
@@ -195,6 +218,8 @@ def list_surveys(
                 Survey.last_name.ilike(needle),
                 Survey.national_code.ilike(needle),
                 Survey.phone.ilike(needle),
+                # جست‌وجو با کد پیگیری هم ممکن است (نسخهٔ 1.20.0)
+                Survey.tracking_code.ilike(needle),
             )
         )
     if province_id:
@@ -417,6 +442,14 @@ def update_survey(survey_id: int, payload: dict, request: Request, user: User = 
     s.supervisor_signature = clean.get("supervisor_signature", "")
     # انتقادات و پیشنهادات — اگر کلاینت نفرستدشان مقدار فعلی حفظ می‌شود
     s.criticism = clean.get("criticism", "") if "criticism" in payload else (s.criticism or "")
+    # دادهٔ اختصاصی فرم کارگاه — فقط وقتی کلاینت extra_data فرستاده باشد (1.20.0)
+    if "extra_data" in payload:
+        if clean.get("extra_data") is not None:
+            from ..services.workshop import workshop_data_to_json
+
+            s.extra_data = workshop_data_to_json(clean["extra_data"])
+        else:
+            s.extra_data = ""
     # دادهٔ فرم مورد حاد — فقط وقتی کلاینت acute_data فرستاده باشد جایگزین می‌شود
     # تا PATCHِ ناقصِ رکوردهای حاد، دادهٔ قبلی را پاک نکند
     if "acute_data" in payload:

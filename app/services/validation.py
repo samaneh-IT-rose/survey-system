@@ -11,7 +11,7 @@ import re
 
 from sqlalchemy import select
 
-from ..constants import RATING_LABELS, RATING_LABEL_TO_SCORE
+from ..constants import RATING_LABELS, RATING_LABEL_TO_SCORE, WORKSHOP_RATING_LABEL_TO_SCORE
 from ..database import SessionLocal
 from ..forms_registry import DEFAULT_FORM_KEY, FORM_KEYS, form_by_key
 from ..models import ContactOption, County, Province, Question
@@ -171,6 +171,68 @@ def validate_survey_payload(db: SessionLocal, data: dict) -> tuple[dict, dict[st
         clean["contact_requires_answers"] = False
         clean["answers"] = []
         clean["active_questions"] = []
+        return clean, errors
+
+    # ── فرم ارزشیابی کارگاه‌های آموزشی — نسخهٔ 1.20.0 ──
+    # بدون نام/کد ملی/شمارهٔ مراجع (فرم نمونهٔ کارفرما چنین فیلدهایی ندارد)؛
+    # چهار فیلد مشخصات کارگاه در extra_data (JSON) + ۱۵ سؤال الزامی چهارگزینه‌ای
+    # + گزینه‌های اطلاع‌رسانی چندانتخابی + انتقادات اختیاری (مشترک)
+    if form.get("kind") == "workshop":
+        from ..services.workshop import validate_workshop_data
+
+        # فرم کارگاه نام/کد ملی/شمارهٔ مراجع ندارد — خطاهای این فیلدها که در
+        # اعتبارسنجی عمومی بالاتر جمع شده، اینجا حذف می‌شود
+        for _k in ("first_name", "last_name", "national_code", "phone"):
+            errors.pop(_k, None)
+        w_clean, w_errors = validate_workshop_data(data.get("extra_data") or {})
+        errors.update(w_errors)
+        clean["extra_data"] = w_clean
+        clean["contact_option_id"] = None
+        clean["contact_requires_answers"] = True  # پاسخ همهٔ سؤال‌ها الزامی است
+        clean["rating_map"] = WORKSHOP_RATING_LABEL_TO_SCORE
+        # فیلدهای هویتی مراجع در این فرم نیستند — خالی ذخیره می‌شوند
+        clean["first_name"] = ""
+        clean["last_name"] = ""
+        clean["national_code"] = ""
+        clean["phone"] = ""
+        clean["counselor"] = ""
+        clean["service_type"] = ""
+        clean["service_date"] = ""
+        clean["strengths"] = ""
+        clean["strengths_extra"] = ""
+        clean["improvement"] = ""
+        clean["improvement_extra"] = ""
+        clean["supervisor_name"] = ""
+        clean["supervisor_signature"] = ""
+        clean["acute_data"] = None
+
+        # پاسخ‌های جدول — فقط سؤال‌های همین فرم، مقیاس چهارگزینه‌ای کارگاه
+        active_questions = questions_for_form(db, clean["form_key"])
+        raw_answers = data.get("answers")
+        if not isinstance(raw_answers, list):
+            raw_answers = []
+        by_qid: dict[int, dict] = {}
+        answer_errors: dict[str, str] = {}
+        for item in raw_answers:
+            if not isinstance(item, dict):
+                continue
+            try:
+                qid = int(item.get("question_id"))
+            except (TypeError, ValueError):
+                continue
+            label = str(item.get("value") or "").strip()
+            if qid not in {q.id for q in active_questions}:
+                continue
+            if label not in WORKSHOP_RATING_LABEL_TO_SCORE:
+                answer_errors[f"answers.{qid}"] = "مقدار پاسخ باید یکی از گزینه‌های (عالی/خوب/متوسط/ضعیف) باشد."
+                continue
+            by_qid[qid] = {"question_id": qid, "value": label}
+        missing = [q.id for q in active_questions if q.id not in by_qid]
+        if missing and "answers" not in answer_errors:
+            errors["answers"] = "برای همهٔ سؤال‌های ارزیابی یک گزینه (عالی/خوب/متوسط/ضعیف) انتخاب کنید."
+        clean["answers"] = [by_qid[q.id] for q in active_questions if q.id in by_qid]
+        clean["active_questions"] = active_questions
+        errors.update(answer_errors)
         return clean, errors
 
     # ── وضعیت تماس — باید به همین فرم تعلق داشته باشد ──

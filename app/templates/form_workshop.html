@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}{{ form.title }} — {{ app_title }}{% endblock %}
+{% block content %}
+<div data-page="form"></div>
+
+<div class="pagehead">
+  <div>
+    <h1 id="formTitle">ثبت {{ form.title }}</h1>
+    <div class="sub" id="editBadge"></div>
+  </div>
+  <a class="btn sm" href="{{ prefix }}/records">آرشیو فرم‌ها ←</a>
+</div>
+
+<div id="trackBanner" class="trackcode-banner" hidden></div>
+
+<form id="surveyForm" novalidate>
+  <section class="card">
+    <h2><span class="num">۱</span> {{ form.subject_label }}</h2>
+    <div class="grid">
+      <div class="field" id="f-workshop_title" style="grid-column: 1 / -1">
+        <label for="workshop_title">عنوان کارگاه <span class="req">*</span></label>
+        <input id="workshop_title" name="workshop_title" type="text" maxlength="200" placeholder="عنوان کامل کارگاه آموزشی">
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-professor_name">
+        <label for="professor_name">نام استاد <span class="req">*</span></label>
+        <input id="professor_name" name="professor_name" type="text" maxlength="120" placeholder="نام و نام خانوادگی استاد">
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-workshop_date">
+        <label for="wy">تاریخ برگزاری <span class="req">*</span></label>
+        <div class="datebox">
+          <select id="wy" aria-label="سال برگزاری"></select>
+          <select id="wm" aria-label="ماه برگزاری"></select>
+          <select id="wd" aria-label="روز برگزاری"></select>
+          <button type="button" class="todaybtn" id="todayBtn">امروز</button>
+        </div>
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-workshop_location" style="grid-column: 1 / -1">
+        <label for="workshop_location">محل برگزاری <span class="req">*</span></label>
+        <input id="workshop_location" name="workshop_location" type="text" maxlength="200" placeholder="مثلاً سالن اجتماعات ادارهٔ کل">
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-province_id">
+        <label for="province_id">استان <span class="req">*</span></label>
+        <select id="province_id" name="province_id">
+          <option value="">انتخاب استان…</option>
+        </select>
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-county_id">
+        <label for="county_id">شهرستان <span class="req">*</span></label>
+        <select id="county_id" name="county_id" disabled>
+          <option value="">ابتدا استان را انتخاب کنید…</option>
+        </select>
+        <div class="err"></div>
+      </div>
+      <div class="field" id="f-survey_date">
+        <label for="jy">تاریخ نظرسنجی (شمسی) <span class="req">*</span></label>
+        <div class="datebox">
+          <select id="jy" aria-label="سال"></select>
+          <select id="jm" aria-label="ماه"></select>
+          <select id="jd" aria-label="روز"></select>
+          <button type="button" class="todaybtn" id="todayBtnJ">امروز</button>
+        </div>
+        <div class="err"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">۲</span> جدول ارزیابی</h2>
+    <div class="note" id="ratingNote">برای هر سؤال فقط یک گزینه (عالی/خوب/متوسط/ضعیف) قابل انتخاب است.</div>
+    <div class="tablewrap" id="qtableWrap">
+      <table class="qtable" id="qtable">
+        <thead>
+          <tr>
+            <th scope="col">سؤال</th>
+            {% for label in ["عالی", "خوب", "متوسط", "ضعیف"] %}
+            <th scope="col">{{ label }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for q in questions %}
+          <tr data-qtext="{{ q.text }}">
+            <th scope="row">{{ loop.index }}- {{ q.text }}</th>
+            {% for label in ["عالی", "خوب", "متوسط", "ضعیف"] %}
+            <td>
+              <span class="tick">
+                <input type="radio" name="q{{ q.id }}" value="{{ label }}" id="q{{ q.id }}-{{ loop.index }}" aria-label="{{ q.text }} — {{ label }}">
+                <label for="q{{ q.id }}-{{ loop.index }}">{{ label }}</label>
+              </span>
+            </td>
+            {% endfor %}
+          </tr>
+          {% else %}
+          <tr><td colspan="5">سؤالی تعریف نشده است. از «مدیریت الگو» سؤال اضافه کنید.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="field" id="f-answers" style="margin-top:8px"><div class="err"></div></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">۳</span> چگونه از برگزاری کارگاه‌ها اطلاع پیدا کردید؟</h2>
+    <div class="checkgrid" id="infoSourceList">
+      {% for opt in info_options %}
+      <label class="tickline">
+        <input type="checkbox" value="{{ opt }}" name="info_source">
+        <span>{{ opt }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    <div class="hint" style="margin-top:6px">اختیاری — می‌توانید چند گزینه را هم‌زمان تیک بزنید.</div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">۴</span> انتقادات و پیشنهادات</h2>
+    <div class="grid">
+      <div class="field" id="f-criticism" style="grid-column: 1 / -1">
+        <label for="criticism">انتقادات و پیشنهادات</label>
+        <textarea id="criticism" name="criticism" rows="4" maxlength="2000"
+                  placeholder="هر انتقاد یا پیشنهادی دربارهٔ کارگاه — اختیاری"></textarea>
+        <div class="hint">اختیاری — حداکثر ۲۰۰۰ نویسه؛ متن ذخیره و در جزئیات پاسخ، صفحهٔ «انتقادات و پیشنهادات» و نسخهٔ PDF بدون بریدگی نمایش داده می‌شود.</div>
+        <div class="err"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card actions-card">
+    <div class="actions">
+      <button type="submit" class="btn primary" id="saveBtn">
+        <span class="icn">💾</span> ذخیره
+      </button>
+      <button type="button" class="btn danger" id="clearBtn">
+        <span class="icn">🧹</span> پاک‌کردن / فرم جدید
+      </button>
+      <span class="muted" id="saveState" aria-live="polite"></span>
+    </div>
+  </section>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.__BOOT__ = {
+  todayJalali: {{ today | tojson }},
+  years: {{ years | tojson }},
+  leapYears: {{ leap_years | tojson }},
+  questions: {{ questions | tojson }},
+  formKey: {{ form.key | tojson }},
+  formTitle: {{ form.title | tojson }},
+  recordId: new URLSearchParams(location.search).get("id")
+};
+</script>
+<script src="{{ asset('static/js/form_workshop.js') }}"></script>
+{% endblock %}

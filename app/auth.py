@@ -31,7 +31,7 @@ from .constants import (
 )
 from .database import get_db
 from .models import User
-from .utils.security import SESSION_COOKIE, read_session_token
+from .utils.security import SESSION_COOKIE, VIEWAS_COOKIE, read_session_token, read_viewas_token
 
 
 class PageRedirect(Exception):
@@ -45,6 +45,27 @@ class PageRedirect(Exception):
         super().__init__(url)
 
 
+def impersonation_info(request: Request, db: Session) -> tuple[User, User] | None:
+    """مشاهده به‌عنوان استان — نسخهٔ 1.20.0.
+
+    اگر کوکی مشاهدهٔ معتبر باشد، (مدیر، کاربر هدف) برمی‌گردد؛ وگرنه None.
+    اعتبار کامل: مدیر باید فعال و در سطح «مدیر سامانه» باشد و کاربر هدف هم
+    فعال و غیرمدیر. فقط‌خواندنی بودن در middleware اصلی تضمین می‌شود.
+    """
+    parsed = read_viewas_token(request.cookies.get(VIEWAS_COOKIE))
+    if not parsed:
+        return None
+    admin = db.get(User, parsed["admin_id"])
+    target = db.get(User, parsed["target_id"])
+    if admin is None or target is None:
+        return None
+    if not admin.is_active or not admin.is_admin_level:
+        return None
+    if not target.is_active or target.is_admin_level or target.id == admin.id:
+        return None
+    return admin, target
+
+
 def _load_user(request: Request, db: Session) -> User | None:
     uid = read_session_token(request.cookies.get(SESSION_COOKIE))
     if uid is None:
@@ -52,6 +73,18 @@ def _load_user(request: Request, db: Session) -> User | None:
     user = db.get(User, uid)
     if user is None or not user.is_active:
         return None
+    # نسخهٔ 1.20.0 — مشاهده به‌عنوان استان: اگر نشست فعلی مدیر است و کوکی
+    # مشاهدهٔ معتبر دارد، کاربرِ هدف (کاربر استان) بازگردانده می‌شود تا همهٔ
+    # صفحات و گزارش‌ها دقیقاً با دید همان کاربر رندر شوند؛ فقط‌خواندنی بودن
+    # در middleware تضمین می‌شود و رمز کاربر هدف هیچ تغییری نمی‌کند.
+    imp = impersonation_info(request, db)
+    if imp is not None and user.id == imp[0].id:
+        request.state.impersonator_id = imp[0].id
+        request.state.impersonator_user = imp[0]
+        from .services.roles import attach_role
+
+        attach_role(imp[1], db)
+        return imp[1]
     # ردیف نقش از جدول roles (سیستمی/سفارشی) — برای برچسب و دسترسی‌های پیش‌فرض نقش
     from .services.roles import attach_role
 
@@ -60,7 +93,15 @@ def _load_user(request: Request, db: Session) -> User | None:
 
 
 def _force_change_check(user: User, request: Request) -> None:
-    """کاربری که باید رمزش را عوض کند، فقط اجازهٔ تغییر رمز و خروج دارد."""
+    """کاربری که باید رمزش را عوض کند، فقط اجازهٔ تغییر رمز و خروج دارد.
+
+    در حالت «مشاهده به‌عنوان استان» این الزام نادیده گرفته می‌شود تا پنل
+    استان توسط مدیر بدون هیچ تغییری در رمز کاربر قابل بازدید باشد (بند ۶
+    سفارش 1.20.0 — پذیرش: کاربر استان بعداً با رمز فعلی خودش وارد شود و
+    پیام تغییر اجباری رمز نگیرد).
+    """
+    if getattr(request.state, "impersonator_id", None):
+        return
     path = request.url.path
     allowed = (
         f"{APP_PREFIX}/change-password",

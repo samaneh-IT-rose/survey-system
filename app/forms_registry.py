@@ -141,6 +141,25 @@ SURVEY_FORMS: list[dict] = [
         "kind": "case",
         "form_code": "RS-PS-14-01",
     },
+    {
+        # فرم ارزشیابی کارگاه‌های آموزشی — نسخهٔ 1.20.0، مطابق فایل نمونهٔ کارفرما
+        # (amoozesh_form.docx): چهار فیلد مشخصات + ۱۵ سؤال چهارگزینه‌ای
+        # (عالی/خوب/متوسط/ضعیف) + سؤال اطلاع‌رسانی چندانتخابی + انتقادات اختیاری
+        "key": "workshop",
+        "title": "فرم ارزشیابی کارگاه‌های آموزشی",
+        "short_title": "کارگاه آموزشی",
+        "url": "/form/workshop",
+        "sheet_template": "sheet_workshop.html",
+        "subject_label": "مشخصات کارگاه",
+        "phone_label": "",
+        "service_date_label": "تاریخ برگزاری",
+        "section4_title": "",
+        "has_strengths": False,
+        "overall_question": "",
+        "enabled": True,
+        "kind": "workshop",
+        "form_code": "RS-PS-20-01",
+    },
     # فرم‌های بعدی همین‌جا اضافه می‌شوند — منو و گزارش‌ها خودکار به‌روز می‌شوند.
 ]
 
@@ -166,11 +185,12 @@ def menu_category(form: dict) -> str:
 # ── فیلتر «نوع خدمت» داشبورد/آرشیو (نسخهٔ 1.15.0) ──
 # کشویی ثابت با اسامی خدمت‌ها؛ هر اسم هم رکوردهای فرم(های) همان خدمت را
 # می‌گیرد و هم رکوردهایی که در فیلد متنی «نوع خدمت» همان واژه را دارند.
-SERVICE_TYPE_OPTIONS: list[str] = ["تلفنی", "فردی", "گروهی", "حاد"]
+SERVICE_TYPE_OPTIONS: list[str] = ["تلفنی", "فردی", "گروهی", "کارگاه آموزشی", "حاد"]
 SERVICE_TYPE_FORM_MAP: dict[str, tuple[str, ...]] = {
     "تلفنی": ("tel", "tel1605", "navatel"),
     "فردی": ("individual",),
     "گروهی": ("group",),
+    "کارگاه آموزشی": ("workshop",),
     "حاد": ("acute",),
 }
 

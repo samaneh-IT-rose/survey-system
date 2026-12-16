@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ form_title }}</title>
+    <style>
+        /* ===== نمای چاپ «فرم ارزشیابی کارگاه‌های آموزشی» — نسخهٔ 1.20.0 =====
+           همان قواعد بصری فرم‌های رسمی قبلی (سربرگ کادردار با لوگو/کد فرم/تاریخ،
+           فیلدهای خط‌نقطه‌چین، جدول کادردار سؤال‌ها، پابرگ و تنظیمات A4) */
+
+        :root {
+            --primary-color: #f04e5e;
+            --bg-color: #f4f6f8;
+            --border-color: #333;
+        }
+
+        @font-face {
+            font-family: "B Zar";
+            src: url("/app/static/fonts/BZar.ttf") format("truetype");
+            font-weight: 400;
+        }
+        @font-face {
+            font-family: "B Zar";
+            src: url("/app/static/fonts/BZarBd.ttf") format("truetype");
+            font-weight: 700;
+        }
+        @font-face {
+            font-family: "B Titr";
+            src: url("/app/static/fonts/BTitr.ttf") format("truetype");
+            font-weight: 700;
+        }
+        @font-face {
+            font-family: "Vazirmatn";
+            src: url("/app/static/fonts/Vazirmatn-Regular.woff2") format("woff2");
+            font-weight: 400;
+        }
+        @font-face {
+            font-family: "Vazirmatn";
+            src: url("/app/static/fonts/Vazirmatn-Bold.woff2") format("woff2");
+            font-weight: 700;
+        }
+
+        body {
+            font-family: 'B Zar', 'B Nazanin', 'Vazirmatn', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            color: #222;
+        }
+
+        .form-container {
+            max-width: 950px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 15px rgba(0,0,0,0.1);
+            border: 2px solid var(--border-color);
+        }
+
+        .header-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+        }
+
+        .header-table td {
+            border: 1px solid var(--border-color);
+            padding: 10px;
+            vertical-align: middle;
+        }
+
+        .header-table .logo-cell { text-align: center; width: 100px; }
+        .header-table .logo-cell img { max-width: 80px; max-height: 80px; object-fit: contain; }
+
+        .title-cell {
+            text-align: center;
+            font-family: 'B Titr', 'Vazirmatn', sans-serif;
+            font-size: 1.3rem;
+            font-weight: bold;
+        }
+
+        .meta-cell { width: 170px; font-size: 0.9rem; }
+        .meta-cell .trackcode { font-weight: bold; direction: ltr; display: inline-block; }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .info-row { display: flex; align-items: baseline; gap: 4px; }
+        .info-row label { white-space: nowrap; font-weight: bold; font-size: 0.95rem; }
+        .info-row input[type="text"] {
+            flex-grow: 1;
+            padding: 0 8px;
+            border: none;
+            border-bottom: 1px dotted #333;
+            background: transparent;
+            font-family: inherit;
+            font-size: 0.95rem;
+            outline: none;
+            min-width: 50px;
+        }
+
+        table.evaluation-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        table.evaluation-table th,
+        table.evaluation-table td {
+            border: 1px solid var(--border-color);
+            padding: 10px;
+            font-size: 0.9rem;
+        }
+
+        table.evaluation-table th { background-color: #f8f9fa; font-weight: bold; }
+
+        table.evaluation-table td.question-cell {
+            text-align: right;
+            font-weight: 400;
+            font-size: 1.05rem;
+            width: 44%;
+        }
+
+        table.evaluation-table input[type="radio"] { cursor: pointer; width: 18px; height: 18px; }
+        input[type="radio"], input[type="checkbox"] { accent-color: #000; }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            font-size: 1.05rem;
+        }
+        .checkbox-group label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+        .checkbox-group input[type="checkbox"] { width: 16px; height: 16px; }
+
+        .crit-box {
+            border: 1px solid var(--border-color);
+            padding: 12px 14px;
+            margin-bottom: 8px;
+        }
+        .crit-box label { font-weight: bold; font-size: 0.95rem; }
+        .crit-text {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            overflow-wrap: anywhere;
+            font-size: 0.95rem;
+            line-height: 1.9;
+            margin: 6px 0 0;
+            min-height: 42px;
+        }
+        .crit-empty { color: #999; }
+
+        .open-lines { margin-bottom: 5px; }
+        .open-line {
+            display: flex;
+            align-items: baseline;
+            gap: 4px;
+            margin-bottom: 16px;
+        }
+        .open-line label { white-space: nowrap; font-weight: bold; font-size: 0.95rem; }
+        .open-line input {
+            flex-grow: 1;
+            padding: 0 8px;
+            border: none;
+            border-bottom: 1px dotted #333;
+            background: transparent;
+            font-family: inherit;
+            font-size: 0.95rem;
+            outline: none;
+            min-width: 50px;
+        }
+
+        .printbar { position: fixed; top: 12px; left: 12px; z-index: 9; display: flex; gap: 8px; }
+        .printbar button {
+            font-family: inherit; font-size: 14px; padding: 10px 18px; border-radius: 10px;
+            border: 1px solid #2980b9; background: #2980b9; color: #fff; cursor: pointer;
+            box-shadow: 0 6px 16px rgba(0,0,0,.18);
+        }
+        .printbar button.ghost { background: #fff; color: #2980b9; }
+
+        @media (max-width: 768px) {
+            .info-grid { grid-template-columns: 1fr; }
+            .header-table { display: flex; flex-direction: column; }
+            .header-table td { border: none; border-bottom: 1px solid #ccc; text-align: center; }
+            .header-table td.meta-cell { text-align: right; }
+        }
+
+        @page { size: A4; margin: 1.2cm; }
+
+        @media print {
+            body {
+                background: white;
+                padding: 0;
+                font-size: 10pt;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            .printbar { display: none !important; }
+
+            .form-container {
+                box-shadow: none;
+                border: 1.5pt solid #000;
+                max-width: 100%;
+                padding: 10pt;
+                margin: 0;
+            }
+
+            .header-table { margin-bottom: 8pt; display: table !important; width: 100% !important; }
+            .header-table td { padding: 6pt 8pt; border: 1px solid var(--border-color) !important; text-align: right; }
+            .header-table td.title-cell,
+            .header-table td.logo-cell { text-align: center; }
+            .title-cell { font-size: 12pt; }
+            .meta-cell { font-size: 10pt; width: 150pt; }
+            .header-table .logo-cell { width: 90pt; }
+            .header-table .logo-cell img { max-width: 60pt; max-height: 60pt; }
+
+            .info-grid {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                gap: 5pt 14pt;
+                margin-bottom: 8pt;
+            }
+            .info-row { gap: 3pt; }
+            .info-row label { font-size: 10.5pt; }
+            .info-row input[type="text"] { font-size: 10.5pt; padding: 0 4pt; border-bottom: 1px dotted #000 !important; }
+
+            .checkbox-group { margin-bottom: 8pt; font-size: 11.5pt; gap: 10pt; }
+            .checkbox-group input[type="checkbox"] { width: 11pt; height: 11pt; }
+
+            table.evaluation-table { margin-bottom: 8pt; }
+            table.evaluation-table th,
+            table.evaluation-table td { padding: 4pt 6pt; font-size: 10.5pt; line-height: 1.35; }
+            table.evaluation-table td.question-cell { font-size: 11.5pt; font-weight: 400; }
+            table.evaluation-table th { background-color: #f0f0f0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            table.evaluation-table input[type="radio"] { width: 12pt; height: 12pt; }
+
+            .crit-box { padding: 6pt 8pt; margin-bottom: 8pt; }
+            .crit-box label { font-size: 10.5pt; }
+            .crit-text { font-size: 10.5pt; line-height: 1.7; margin: 4pt 0 0; min-height: 34pt; }
+
+            .open-lines { margin-bottom: 4pt; }
+            .open-line { gap: 3pt; margin-bottom: 12pt; }
+            .open-line label { font-size: 10.5pt; }
+            .open-line input { font-size: 10.5pt; padding: 0 4pt; border-bottom: 1px dotted #000 !important; }
+        }
+    </style>
+</head>
+<body>
+
+    {% if interactive %}
+    <div class="printbar">
+        <button type="button" onclick="window.print()">🖨 چاپ (کاغذ A4، مقیاس ۱۰۰٪)</button>
+        <button type="button" class="ghost" onclick="window.close()">بستن</button>
+    </div>
+    {% endif %}
+
+    <div class="form-container" id="surveyForm">
+        <!-- هدر فرم — عین قواعد بصری فرم‌های رسمی -->
+        <table class="header-table">
+            <tr>
+                <td class="logo-cell">
+                    <img src="/app/static/logo/logo.png" alt="لوگوی شرکت">
+                </td>
+                <td class="title-cell">
+                    {{ form_title }}
+                </td>
+                <td class="meta-cell">
+                    کد فرم: {{ form_code }}<br>
+                    کد پیگیری: <span class="trackcode">{{ record.tracking_code or "—" }}</span><br>
+                    تاریخ: <input type="text" id="formDate" placeholder="..../..../...." style="width: 80px; display: inline-block;" value="{{ record.survey_date_jalali }}" readonly>
+                </td>
+            </tr>
+        </table>
+
+        <!-- مشخصات کارگاه — عین فایل نمونه -->
+        <div class="info-grid">
+            <div class="info-row">
+                <label>۱- عنوان کارگاه:</label>
+                <input type="text" value="{{ workshop.workshop_title }}" readonly>
+            </div>
+            <div class="info-row">
+                <label>۲- نام استاد:</label>
+                <input type="text" value="{{ workshop.professor_name }}" readonly>
+            </div>
+            <div class="info-row">
+                <label>۳- تاریخ برگزاری:</label>
+                <input type="text" value="{{ workshop.workshop_date }}" readonly>
+            </div>
+            <div class="info-row">
+                <label>۴- محل برگزاری:</label>
+                <input type="text" value="{{ workshop.workshop_location }}" readonly>
+            </div>
+            <div class="info-row">
+                <label>استان:</label>
+                <input type="text" value="{{ record.province.name }}" readonly>
+            </div>
+            <div class="info-row">
+                <label>شهرستان:</label>
+                <input type="text" value="{{ record.county.name }}" readonly>
+            </div>
+        </div>
+
+        <!-- جدول سوالات ارزیابی — عین فایل نمونه (عالی/خوب/متوسط/ضعیف) -->
+        <table class="evaluation-table">
+            <thead>
+                <tr>
+                    <th style="width: 44%;">سوال</th>
+                    <th>عالی</th>
+                    <th>خوب</th>
+                    <th>متوسط</th>
+                    <th>ضعیف</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for q in questions %}
+                {% set qi = loop.index %}
+                <tr>
+                    <td class="question-cell">{{ qi }}- {{ q.text }}</td>
+                    {% for label in ["عالی", "خوب", "متوسط", "ضعیف"] %}
+                    <td><input type="radio" name="q{{ qi }}" value="{{ label }}"{% if q.value == label %} checked{% endif %}></td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+                {% if not questions %}
+                <tr><td colspan="5">سؤالی تعریف نشده بود.</td></tr>
+                {% endif %}
+            </tbody>
+        </table>
+
+        <!-- سؤال ۲۰: نحوه اطلاع از برگزاری — عین فایل نمونه -->
+        <div class="checkbox-group">
+            <strong>۲۰- چگونه از برگزاری کارگاه‌ها اطلاع پیدا کردید؟</strong>
+            {% for opt in info_options %}
+            <label><input type="checkbox" name="src{{ loop.index }}"{% if opt in workshop.info_source %} checked{% endif %}> {{ opt }}</label>
+            {% endfor %}
+        </div>
+
+        <!-- انتقادات و پیشنهادات — اختیاری؛ متن کامل بدون بریدگی نمایش داده می‌شود -->
+        <div class="crit-box">
+            <label>{{ criticism_label }}:</label>
+            {% if record.criticism %}
+            <p class="crit-text">{{ record.criticism }}</p>
+            {% else %}
+            <p class="crit-text crit-empty">—</p>
+            {% endif %}
+        </div>
+    </div>
+
+</body>
+</html>

@@ -47,9 +47,10 @@
     } else {
       body.innerHTML = data.items.map(function (r) {
         return '<tr>' +
-          '<td><bdi>#' + r.id + '</bdi></td>' +
+          '<td><bdi>#' + r.id + '</bdi>' +
+            (r.tracking_code ? ' <div class="muted" style="font-size:11px"><bdi>' + r.tracking_code + '</bdi></div>' : '') + '</td>' +
           '<td><span class="badge">' + (r.form_title || "") + '</span></td>' +
-          '<td>' + r.first_name + ' ' + r.last_name +
+          '<td>' + (r.extra_data && r.extra_data.workshop_title ? '<span class="badge">' + String(r.extra_data.workshop_title).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }) + '</span> ' : '') + r.first_name + ' ' + r.last_name +
             (r.criticism ? ' <span class="badge crit" title="' + String(r.criticism).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }) + '">انتقاد/پیشنهاد</span>' : '') +
           '</td>' +
           '<td><bdi>' + r.national_code + '</bdi></td>' +

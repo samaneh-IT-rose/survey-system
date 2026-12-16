@@ -126,6 +126,7 @@ def ensure_schema_updates(target_engine) -> None:
     # نسخهٔ 1.15.0: تفکیک فرم تلفنی به ۱۶۰۵/نواتل در «فرم‌های مجاز» کاربران
     ensure_tel_split(target_engine)
     ensure_v170_columns(target_engine)
+    ensure_v1200_columns(target_engine)
 
 
 # ---------- مهاجرت نسخهٔ 1.17.0 ----------
@@ -289,16 +290,44 @@ def ensure_tel_split(target_engine) -> list[str]:
     return fixed
 
 
+# ---------- مهاجرت نسخهٔ 1.20.0: کد پیگیری + دادهٔ اختصاصی فرم‌ها + شناسهٔ استان کاربر ----------
+V1200_NEW_COLUMNS: dict[tuple[str, str], str] = {
+    # کد پیگیری یکتا و ثابت هر پاسخ (سفارش کارفرما) — برای رکوردهای قدیمی backfill می‌شود
+    ("surveys", "tracking_code"): "VARCHAR(24) NOT NULL DEFAULT ''",
+    # دادهٔ اختصاصی سایر فرم‌ها (JSON) — فعلاً فرم کارگاه
+    ("surveys", "extra_data"): "TEXT NOT NULL DEFAULT ''",
+    # شناسهٔ ثابت استان کاربر — تخصیص/فیلتر با شناسه به‌جای متن نام (سیستان و بلوچستان)
+    ("users", "province_id"): "INTEGER",
+}
+
+
+def ensure_v1200_columns(target_engine) -> list[str]:
+    """ستون‌های نسخهٔ 1.20.0 — کد پیگیری، extra_data و users.province_id."""
+    added: list[str] = []
+    inspector = inspect(target_engine)
+    tables = inspector.get_table_names()
+    with target_engine.begin() as conn:
+        for (table, name), ddl in V1200_NEW_COLUMNS.items():
+            if table not in tables:
+                continue
+            cols = {c["name"] for c in inspector.get_columns(table)}
+            if name not in cols:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+                added.append(f"{table}.{name}")
+    return added
+
+
 # ---------- نسخه‌بندی مهاجرت‌های schema (سند ممیزی ۳-۶، نسخهٔ 1.19.0) ----------
 # هر تغییر ساختاری دیتابیس باید این شماره را یک واحد بالا ببرد و توضیحش را
 # به SCHEMA_CHANGELOG اضافه کند. ثبت در جدول schema_version در استارت برنامه
 # انجام می‌شود (record_schema_version) و healthz همین نسخه را گزارش می‌کند.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA_CHANGELOG: dict[int, str] = {
     1: "پایهٔ ساختار نسخه‌های 1.9 تا 1.15 — کاربران، نقش‌ها، فرم‌های چندگانه، مورد حاد",
     2: "نسخهٔ 1.17 — درخت سازمانی: offices، users.province_id/office_ids، surveys.office_id",
     3: "نسخه‌های 1.17/1.18 — ستون password_enc برای نمایش رمز به مدیر سامانه",
+    4: "نسخهٔ 1.20 — surveys.tracking_code و extra_data (فرم کارگاه) + users.province_id",
 }
 
 

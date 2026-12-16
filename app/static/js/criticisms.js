@@ -53,6 +53,7 @@
     var tr = document.createElement("tr");
     tr.innerHTML =
       "<td>" + idx + "</td>" +
+      "<td><bdi>" + esc(r.tracking_code || "—") + "</bdi></td>" +
       "<td><span class='permchip'>" + esc(r.form_title) + "</span></td>" +
       "<td>" + esc(r.first_name + " " + r.last_name) + "</td>" +
       "<td dir='ltr'>" + esc(r.national_code) + "</td>" +
@@ -70,7 +71,7 @@
       (res.items || []).forEach(function (r, i) { T.appendChild(row(r, (res.page - 1) * res.per_page + i + 1)); });
       if (!(res.items || []).length) {
         var tr = document.createElement("tr");
-        tr.innerHTML = "<td colspan='9' class='muted'>رکوردی با انتقادات و پیشنهادات در محدودهٔ دسترسی شما پیدا نشد.</td>";
+        tr.innerHTML = "<td colspan='10' class='muted'>رکوردی با انتقادات و پیشنهادات در محدودهٔ دسترسی شما پیدا نشد.</td>";
         T.appendChild(tr);
       }
       countEl.textContent = "مجموع: " + res.total + " رکورد دارای انتقادات و پیشنهادات";

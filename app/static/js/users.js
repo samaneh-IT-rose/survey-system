@@ -110,6 +110,7 @@
     var bPass = document.createElement("button");
     bPass.className = "btn sm";
     bPass.textContent = "بازنشانی رمز";
+    bPass.title = "گذاشتن رمز دلخواه — کاربر در ورود بعدی رمز جدید می‌سازد";
     bPass.onclick = function () {
       var p = prompt("رمز عبور جدید برای «" + u.username + "\" (حداقل ۶ نویسه):");
       if (p === null) return;
@@ -125,15 +126,36 @@
     };
     act.appendChild(bPass);
 
-    // نسخهٔ 1.17.0 — «نمایش رمز»: مدیر سامانه می‌تواند رمز فعلی کاربر را ببیند
+    // نسخهٔ 1.20.0 — «رمز عبور / بازنشانی» به‌جای «نمایش رمز» (سفارش کارفرما):
+    // مودال یکجا رمز فعلی را نشان می‌دهد و فرایند «ارسال درخواست بازنشانی رمز»
+    // را می‌آورد — دیگر بن‌بست «نامشخص» وجود ندارد.
     var bView = document.createElement("button");
     bView.className = "btn sm";
-    bView.textContent = "نمایش رمز";
-    bView.title = u.has_password_enc
-      ? "نمایش رمز فعلی این کاربر (در لاگ فعالیت ثبت می‌شود)"
-      : "رمز این کاربر فعلاً قابل بازیابی نیست؛ با «نمایش رمز» می‌توانید یک‌کلیکی بازنشانی کنید و رمز را ببینید";
+    bView.textContent = "رمز عبور";
+    bView.title = "رمز فعلی و فرایند بازنشانی رمز این کاربر (هر مشاهده در لاگ فعالیت ثبت می‌شود)";
     bView.onclick = function () { viewPassword(u); };
     act.appendChild(bView);
+
+    // نسخهٔ 1.20.0 — «مشاهده به‌عنوان استان» (بند ۶ سفارش): مدیر بدون رمز کاربر،
+    // پنل او را فقط‌خواندنی می‌بیند؛ رمز کاربر تغییر نمی‌کند.
+    if (!u.is_admin_level && u.is_active) {
+      var bAs = document.createElement("button");
+      bAs.className = "btn sm";
+      bAs.textContent = "مشاهده به‌عنوان استان";
+      bAs.title = "بازکردن پنل این کاربر با دید او — فقط‌خواندنی و بدون تغییر رمز او";
+      bAs.onclick = function () {
+        if (!confirm("پنل «" + u.full_name + "\" (" + u.username + ") به‌صورت فقط‌خواندنی مشاهده شود؟\n\nرمز کاربر هیچ تغییری نمی‌کند و او بعداً با همان رمز فعلی وارد می‌شود. شروع و پایان مشاهده در لاگ فعالیت ثبت می‌شود.")) return;
+        S.fetchJSON(S.apiPrefix() + "/viewas/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: u.id }),
+        }).then(function (res) {
+          S.toast(res.message || "حالت مشاهده فعال شد.", "ok");
+          window.location.href = res.redirect || (window.__PREFIX__ || "/app") + "/";
+        }).catch(function (e) { S.toast(e.message, "error"); });
+      };
+      act.appendChild(bAs);
+    }
 
     var bToggle = document.createElement("button");
     bToggle.className = "btn sm " + (u.is_active ? "danger" : "primary");
@@ -260,41 +282,48 @@
   ufRole.addEventListener("change", applyFilters);
   fillUserRoleFilter();
 
-  // ---------- نمایش رمز کاربر — نسخهٔ 1.17.0 + رفع «نامشخص» در 1.18.0 ----------
+  // ---------- رمز عبور / بازنشانی — نسخهٔ 1.20.0 (بند ۷ سفارش) ----------
+  // دکمهٔ «نمایش رمز» حذف شد؛ مودال یکجا: رمز فعلی (اگر قابل بازیابی) +
+  // دکمهٔ «ارسال درخواست بازنشانی رمز» + نمایش رمز جدید بلافاصله بعد از بازنشانی
   var pwModal = document.getElementById("pwModal");
   var pwResetBtn = document.getElementById("pwModalReset");
   var pwCurrentUser = null;
   function showPasswordText(text, note) {
     document.getElementById("pwModalValue").textContent = text;
     document.getElementById("pwModalNote").textContent = note;
-    pwResetBtn.hidden = true;
+  }
+  function setResetState(stateText) {
+    var el = document.getElementById("pwModalStatus");
+    el.textContent = stateText || "";
+    el.hidden = !stateText;
   }
   function viewPassword(u) {
     pwCurrentUser = u;
     var valEl = document.getElementById("pwModalValue");
     var noteEl = document.getElementById("pwModalNote");
-    document.getElementById("pwModalTitle").textContent = "نمایش رمز — " + u.full_name;
+    document.getElementById("pwModalTitle").textContent = "رمز عبور و بازنشانی — " + u.full_name;
     valEl.textContent = "…";
     noteEl.textContent = "";
-    pwResetBtn.hidden = true;
+    setResetState("");
+    pwResetBtn.disabled = false;
     pwModal.hidden = false;
     S.fetchJSON(S.api("/users/" + u.id + "/password")).then(function (res) {
       if (res.password) {
-        showPasswordText(res.password, "کاربر با این رمز وارد می‌شود؛ اگر لازم است از دکمهٔ «بازنشانی رمز» عوضش کنید.");
+        showPasswordText(res.password, "رمز فعلی کاربر — کاربر با همین رمز وارد می‌شود. برای تغییر، از «ارسال درخواست بازنشانی رمز» استفاده کنید.");
+        setResetState("");
       } else {
-        // نسخهٔ 1.18.0 — به‌جای بن‌بست «نامشخص»: بازنشانی یک‌کلیکی و نمایش فوری
-        showPasswordText("— نامشخص —", res.message || "رمز این کاربر قابل بازیابی نیست (پیش از این نسخه عوض شده است). با دکمهٔ زیر رمز به rose1234 بازنشانی می‌شود و همین‌جا نمایش داده می‌شود؛ کاربر در ورود بعدی رمز خودش را می‌سازد.");
-        pwResetBtn.hidden = false;
+        showPasswordText("— قابل بازیابی نیست —", res.message || "رمز این کاربر پیش از نسخهٔ 1.17 تنظیم شده و نسخهٔ بازیابی‌شدنی ندارد. با «ارسال درخواست بازنشانی رمز» رمز جدید بگذارید — همان لحظه نمایش داده می‌شود.");
+        setResetState("وضعیت: رمز فعلی قابل بازیابی نیست — برای رفع، درخواست بازنشانی بدهید.");
       }
     }).catch(function (e) {
       pwModal.hidden = true;
       S.toast(e.message, "error");
     });
   }
-  // بازنشانی رمز از داخل مودال نمایش — نسخهٔ 1.18.0
+  // ارسال درخواست بازنشانی رمز — رمز به rose1234 بازنشانی و همان‌جا نمایش داده می‌شود
   pwResetBtn.onclick = function () {
     if (!pwCurrentUser) return;
-    if (!confirm("رمز «" + pwCurrentUser.full_name + "\" (" + pwCurrentUser.username + ") به rose1234 بازنشانی شود؟\n\nهمان لحظه رمز نمایش داده می‌شود و کاربر در ورود بعدی باید رمز جدیدی برای خودش بسازد.")) return;
+    if (!confirm("درخواست بازنشانی رمز «" + pwCurrentUser.full_name + "\" (" + pwCurrentUser.username + ") ثبت شود؟\n\nرمز به rose1234 بازنشانی و همین‌جا نمایش داده می‌شود؛ کاربر در ورود بعدی باید رمز جدیدی برای خودش بسازد.")) return;
     pwResetBtn.disabled = true;
     S.fetchJSON(S.api("/users/" + pwCurrentUser.id + "/password/reset"), {
       method: "POST",
@@ -302,8 +331,9 @@
       body: "{}",
     }).then(function (res) {
       pwResetBtn.disabled = false;
-      showPasswordText(res.password, res.message || "");
-      S.toast("رمز بازنشانی شد و نمایش داده شد.", "ok");
+      showPasswordText(res.password, "رمز جدید — این رمز را به کاربر بدهید؛ او در ورود بعدی رمز خودش را می‌سازد.");
+      setResetState("وضعیت درخواست: بازنشانی انجام شد ✓ — کاربر در ورود بعدی رمز جدید می‌گذارد.");
+      S.toast("بازنشانی انجام شد و رمز جدید نمایش داده شد.", "ok");
       load();
     }).catch(function (e) {
       pwResetBtn.disabled = false;
@@ -313,7 +343,7 @@
   document.getElementById("pwModalClose").onclick = function () { pwModal.hidden = true; };
   document.getElementById("pwModalCopy").onclick = function () {
     var text = document.getElementById("pwModalValue").textContent;
-    if (!text || text === "…" || text === "— نامشخص —") return;
+    if (!text || text === "…" || text === "— قابل بازیابی نیست —") return;
     function fallbackCopy() {
       var ta = document.createElement("textarea");
       ta.value = text;

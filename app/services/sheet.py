@@ -78,6 +78,12 @@ def build_sheet_context(db: Session, survey: Survey, *, interactive: bool) -> di
     ctx["supervisor_name_label"] = texts.get("supervisor_name_label", "نام و نام خانوادگی مسئول اجرایی")
     ctx["supervisor_signature_label"] = texts.get("supervisor_signature_label", "امضای مسئول اجرایی")
     ctx["criticism_label"] = texts.get("criticism_label", "انتقادات و پیشنهادات")
+    # فرم ارزشیابی کارگاه — دادهٔ اختصاصی + گزینه‌های سؤال اطلاع‌رسانی (1.20.0)
+    if form_key == "workshop":
+        from .workshop import INFO_SOURCE_OPTIONS, parse_workshop_data
+
+        ctx["workshop"] = parse_workshop_data(getattr(survey, "extra_data", "") or "")
+        ctx["info_options"] = INFO_SOURCE_OPTIONS
     # فرم مورد حاد — فهرست گزینه‌ها از جدول (قابل ویرایش از مدیریت الگو؛ 1.14.0)
     # برای نمای چاپ/PDF هم لازم است تا گزینه‌های فعلی دقیقاً روی برگه بیاید
     if form_key == "acute":

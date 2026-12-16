@@ -8,6 +8,18 @@
   <link rel="stylesheet" href="{{ asset('static/css/styles.css') }}">
 </head>
 <body>
+  {% if viewas_active %}
+  <!-- نوار «مشاهده به‌عنوان استان» — نسخهٔ 1.20.0: مدیر پنل کاربر استان را
+       فقط‌خواندنی می‌بیند؛ پایان دسترسی ثبت و پاک‌کردن کوکی در همین دکمه -->
+  <div class="viewasbar" role="alert">
+    <span>
+      👁 در حال <b>مشاهدهٔ پنل استان</b> به‌صورت فقط‌خواندنی (کاربر: {{ user.full_name }}) — در این حالت ثبت و ویرایش غیرفعال است.
+    </span>
+    <form method="post" action="{{ prefix }}/viewas/end" style="display:inline">
+      <button type="submit" class="btn sm viewas-end">پایان مشاهده و بازگشت به پنل مدیریت</button>
+    </form>
+  </div>
+  {% endif %}
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="{{ prefix }}/">

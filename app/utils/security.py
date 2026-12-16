@@ -72,6 +72,31 @@ def normalize_username(value: str) -> str:
     return s.strip().lower()
 
 
+def username_candidates(value: str) -> list[str]:
+    """همهٔ گونه‌های نام کاربری برای جست‌وجو در دیتابیس — نسخهٔ 1.20.0.
+
+    ریشهٔ «بعضی کاربران نمی‌توانند وارد شوند»: اگر نام کاربری (کد ملی) هنگام
+    ورود گروهی/دستی به‌صورت عدد خوانده شده بود، صفر ابتدایی در دیتابیس
+    از بین رفته است (مثل 123456789 به‌جای 0123456789). کاربر با کد کامل
+    (با صفر) تایپ می‌کند و حسابش پیدا نمی‌شد. حالا همهٔ تفسیرهای منطقی
+    آزمایش می‌شود: عین ورودی، بدون صفرهای ابتدایی، و تکمیل به ۱۰ رقم.
+    """
+    norm = normalize_username(value)
+    out: list[str] = []
+    if not norm:
+        return out
+    if norm not in out:
+        out.append(norm)
+    if norm.isdigit():
+        stripped = norm.lstrip("0")
+        if stripped and stripped not in out:
+            out.append(stripped)  # دیتابیس صفر ابتدایی را از دست داده است
+        padded = norm.zfill(10)
+        if padded not in out:
+            out.append(padded)  # ورودی بدون صفر؛ دیتابیس با صفر کامل
+    return out
+
+
 # چیدمان استاندارد کیبورد فارسی ویندوز — هر نویسهٔ فارسی روی کدام کلید لاتین است.
 # اگر کاربر با چیدمان فارسی رمز لاتین (مثل rose1234) را تایپ کند، خروجی
 # «قخثس۱۲۳» می‌شود؛ با همین نقشه می‌توانیم ورودی را به لاتین برگردانیم و
@@ -155,6 +180,45 @@ def read_session_token(token: str | None) -> int | None:
         if int(expires) < time.time():
             return None
         return int(uid)
+    except (ValueError, TypeError):
+        return None
+
+
+# ---------- توکن «مشاهده به‌عنوان استان» (نسخهٔ 1.20.0 — سفارش کارفرما) ----------
+# مدیر سامانه به‌جای ورود با نام کاربری/رمز کاربر استان (که کاربر را مجبور به
+# تغییر رمز می‌کرد)، با یک کوکی امضاشدهٔ فقط‌خواندنی پنل استان را می‌بیند.
+# توکن شامل (شناسهٔ مدیر، شناسهٔ کاربر هدف، زمان انقضا) است؛ رمز کاربر هدف
+# هیچ تغییری نمی‌کند و پایان دسترسی هم در لاگ فعالیت ثبت می‌شود.
+
+VIEWAS_COOKIE = "survey_viewas"
+VIEWAS_TTL_SECONDS = 4 * 3600  # حداکثر ۴ ساعت در هر بار مشاهده
+
+
+def make_viewas_token(admin_id: int, target_id: int) -> str:
+    expires = int(time.time()) + VIEWAS_TTL_SECONDS
+    payload = f"{admin_id}:{target_id}:{expires}"
+    sig = hmac.new(get_secret_key().encode(), payload.encode(), hashlib.sha256).hexdigest()
+    return f"{payload}:{sig}"
+
+
+def read_viewas_token(token: str | None) -> dict | None:
+    """(admin_id، target_id) اگر توکن معتبر و داخل مهلت باشد؛ وگرنه None."""
+    if not token:
+        return None
+    parts = token.split(":")
+    if len(parts) != 4:
+        return None
+    try:
+        admin_id, target_id, expires, sig = parts
+        payload = f"{admin_id}:{target_id}:{expires}"
+        expected = hmac.new(
+            get_secret_key().encode(), payload.encode(), hashlib.sha256
+        ).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            return None
+        if int(expires) < time.time():
+            return None
+        return {"admin_id": int(admin_id), "target_id": int(target_id)}
     except (ValueError, TypeError):
         return None
 

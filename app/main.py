@@ -58,6 +58,34 @@ async def lifespan(app: FastAPI):
                 "heal_user_province_names: %s user(s) matched to official province names",
                 healed["users_fixed"],
             )
+        # نسخهٔ 1.20.0 — پر کردن شناسهٔ ثابت استان کاربران (users.province_id)
+        # تخصیص/فیلتر فرم‌ها با شناسهٔ ثابت، نه متن نام (سفارش کارفرما؛
+        # ریشهٔ مشکل فرم‌های سیستان و بلوچستان)
+        from .services.geo import fill_user_province_ids, heal_usernames
+
+        pfilled = fill_user_province_ids(_db)
+        if pfilled["users_filled"]:
+            logging.getLogger("survey.geo").warning(
+                "fill_user_province_ids: %s user(s) got a fixed province id",
+                pfilled["users_filled"],
+            )
+        # نسخهٔ 1.20.0 — اصلاح نام کاربری‌های عددیِ بدون صفر ابتدایی
+        # (ریشهٔ ورود‌نشدن بعضی کاربران با کد ملی درست)
+        ufixed = heal_usernames(_db)
+        if ufixed["usernames_fixed"]:
+            logging.getLogger("survey.users").warning(
+                "heal_usernames: %s username(s) zero-padded to 10 digits",
+                ufixed["usernames_fixed"],
+            )
+        # نسخهٔ 1.20.0 — صدور کد پیگیری برای پاسخ‌های قبلی (بدون تغییر محتوا؛ idempotent)
+        from .services.tracking import backfill_tracking_codes
+
+        backfilled_codes = backfill_tracking_codes(_db)
+        if backfilled_codes:
+            logging.getLogger("survey.tracking").warning(
+                "backfill_tracking_codes: %s survey row(s) got a tracking code",
+                backfilled_codes,
+            )
         # نسخهٔ 1.17.0: پرکردن نسخهٔ بازیابی‌شدنی رمز کاربرانی که رمزشان هنوز
         # یکی از رمزهای اولیهٔ شناخته‌شده است (تا «نمایش رمز توسط مدیر» از همان
         # ابتدا کار کند؛ کاربرانی که رمزشان را عوض کرده‌اند دست‌نخورده می‌مانند)
@@ -217,6 +245,35 @@ async def same_origin_guard(request: Request, call_next):
                     )
             except ValueError:
                 pass
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def viewas_readonly_guard(request: Request, call_next):
+    """فقط‌خواندنی بودن «مشاهده به‌عنوان استان» — نسخهٔ 1.20.0 (بند ۶ سفارش).
+
+    در حالت مشاهده، همهٔ درخواست‌های تغییردهندهٔ POST/PATCH/PUT/DELETE —
+    به‌جز پایان مشاهده، ورود/خروج و فایل‌های استاتیک — با ۴۰۳ رد می‌شوند تا
+    مدیر در پنل استان هیچ داده‌ای را تغییر ندهد.
+    """
+    if request.method in ("POST", "PATCH", "PUT", "DELETE"):
+        from .utils.security import VIEWAS_COOKIE, read_viewas_token
+
+        parsed = read_viewas_token(request.cookies.get(VIEWAS_COOKIE))
+        if parsed:
+            path = request.url.path
+            allowed_prefixes = (
+                f"{APP_PREFIX}/viewas/",
+                f"{APP_PREFIX}/logout",
+                f"{APP_PREFIX}/login",
+                f"{APP_PREFIX}/static/",
+                "/app/static/",
+            )
+            if not path.startswith(allowed_prefixes):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": {"message": "در حالت «مشاهده به‌عنوان استان» فقط اجازهٔ دیدن دارید؛ برای ثبت یا ویرایش، مشاهده را پایان دهید."}},
+                )
     return await call_next(request)
 
 

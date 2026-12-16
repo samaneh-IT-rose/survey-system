@@ -150,6 +150,10 @@
     });
   };
 
+  // نشانی پایهٔ سامانه (بدون مسیر API) — برای مسیرهای غیر API مثل /viewas (1.20.0)
+  S.apiPrefix = function () {
+    return window.__PREFIX__ || "/app";
+  };
   S.api = function (path) {
     return (window.__PREFIX__ || "/app") + "/api" + path;
   };

@@ -209,21 +209,22 @@
   </div>
 </div>
 
-<!-- مودال نمایش رمز کاربر — ویژگی درخواستی کارفرما (نسخهٔ 1.17.0) -->
+<!-- مودال رمز عبور و بازنشانی — نسخهٔ 1.20.0 (بند ۷ سفارش: جایگزینی «نمایش رمز»
+     با فرایند بازنشانی؛ رمز فعلی/جدید قابل مشاهده و وضعیت درخواست روشن) -->
 <div class="modal-backdrop" id="pwModal" hidden>
-  <div class="modal" style="max-width:430px">
-    <h2 id="pwModalTitle">نمایش رمز کاربر</h2>
-    <p class="muted" style="margin-top:-6px">این رمز محرمانه است؛ هر بار مشاهده در «لاگ فعالیت» ثبت می‌شود.</p>
+  <div class="modal" style="max-width:460px">
+    <h2 id="pwModalTitle">رمز عبور و بازنشانی</h2>
+    <p class="muted" style="margin-top:-6px">این رمز محرمانه است؛ هر بار مشاهده در «لاگ فعالیت» ثبت می‌شود و رمز هرگز در لاگ نوشته نمی‌شود.</p>
     <div class="field">
-      <span>رمز عبور فعلی</span>
+      <span>رمز فعلی / رمز جدید</span>
       <div dir="ltr" id="pwModalValue" style="font-size:18px;font-weight:700;letter-spacing:1px;background:var(--soft);border-radius:9px;padding:10px 14px;-webkit-user-select:all;user-select:all"></div>
     </div>
     <p class="muted" id="pwModalNote" style="font-size:12px"></p>
+    <p id="pwModalStatus" class="pw-status" hidden></p>
     <div class="modal-actions">
-      <button type="button" class="btn primary" id="pwModalCopy">کپی رمز</button>
-      <!-- نسخهٔ 1.18.0 — برای کاربرانی که رمزشان قابل بازیابی نیست:
-           یک‌کلیک بازنشانی به rose1234 و نمایش فوری به‌جای بن‌بست «نامشخص» -->
-      <button type="button" class="btn" id="pwModalReset" hidden>بازنشانی رمز و نمایش</button>
+      <!-- فرایند بازنشانی — جایگزین دکمهٔ حذف‌شدهٔ «نمایش رمز» -->
+      <button type="button" class="btn primary" id="pwModalReset">ارسال درخواست بازنشانی رمز</button>
+      <button type="button" class="btn" id="pwModalCopy">کپی رمز</button>
       <button type="button" class="btn" id="pwModalClose">بستن</button>
     </div>
   </div>

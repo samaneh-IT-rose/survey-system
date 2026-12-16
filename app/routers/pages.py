@@ -1,20 +1,37 @@
 # -*- coding: utf-8 -*-
 """صفحات رابط کاربری (Jinja2) — همه زیر پیشوند /app و با کنترل دسترسی."""
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import page_admin, page_require_perm, page_require_section
+from ..auth import PageRedirect, impersonation_info, page_admin, page_require_perm, page_require_section, page_user
 from ..config import APP_PREFIX, APP_TITLE, BASE_DIR, LOGO_URL, ORG_NAME
 from ..constants import PERM_EDIT, PERM_PRINT, PERM_VIEW
 from ..database import get_db
 from ..forms_registry import all_forms, enabled_forms
 from ..models import Survey, User
+from ..utils.activity import log_activity
 from ..utils.jalali import gregorian_to_jalali, is_jalali_leap, today_jalali_str
+from ..utils.security import (
+    SESSION_COOKIE,
+    VIEWAS_COOKIE,
+    VIEWAS_TTL_SECONDS,
+    make_viewas_token,
+    read_session_token,
+)
 
-templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
+def _viewas_context(request: Request):
+    """وضعیت «مشاهده به‌عنوان استان» برای نوار هشدار بالای همهٔ صفحه‌ها (1.20.0)."""
+    active = bool(getattr(request.state, "impersonator_id", None))
+    return {"viewas_active": active}
+
+
+templates = Jinja2Templates(
+    directory=str(BASE_DIR / "app" / "templates"),
+    context_processors=[_viewas_context],
+)
 
 
 def _asset_url(path: str) -> str:
@@ -121,6 +138,25 @@ def form_page(form_key: str, request: Request, user: User = Depends(page_require
 
     if not can_access_form(user, form["key"], db):
         raise HTTPException(403, detail="به این نوع فرم دسترسی ندارید.")
+
+    if form.get("kind") == "workshop":
+        from ..services.form_texts import effective_form
+        from ..services.workshop import INFO_SOURCE_OPTIONS
+
+        questions = questions_for_form(db, form["key"])
+        return templates.TemplateResponse(
+            request,
+            "form_workshop.html",
+            _ctx(
+                user,
+                page_title=form["title"],
+                form=effective_form(db, form),
+                questions=[{"id": q.id, "text": q.text} for q in questions],
+                info_options=INFO_SOURCE_OPTIONS,
+                years=_year_range(),
+                leap_years=[y for y in _year_range() if is_jalali_leap(y)],
+            ),
+        )
 
     if form.get("kind") == "case":
         from ..services.acute import acute_options_for
@@ -237,6 +273,70 @@ def criticisms_page(request: Request, user: User = Depends(page_require_section(
     گروه‌های استانی (مسئول اجرایی/مدیر کلینیک) به این بخش راه ندارند (1.14.0).
     """
     return templates.TemplateResponse(request, "criticisms.html", _ctx(user, page_title="انتقادات و پیشنهادات"))
+
+
+@router.post("/viewas/start")
+async def viewas_start(request: Request, user: User = Depends(page_user), db: Session = Depends(get_db)):
+    if not user.is_admin_level:
+        raise HTTPException(403, detail={"message": "این عملیات فقط برای مدیر سامانه مجاز است."})
+    """شروع «مشاهده به‌عنوان استان» — نسخهٔ 1.20.0 (بند ۶ سفارش).
+
+    مدیر سامانه بدون ورود با رمز کاربر استان، پنل او را فقط‌خواندنی می‌بیند؛
+    رمز کاربر هیچ تغییری نمی‌کند و کاربر استان بعداً با رمز فعلی خودش وارد
+    می‌شود (بدون پیام تغییر اجباری رمز). شروع دسترسی در لاگ فعالیت ثبت می‌شود.
+    """
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+    try:
+        target_id = int(payload.get("user_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(422, detail={"message": "شناسهٔ کاربر معتبر نیست."})
+    target = db.get(User, target_id)
+    if target is None:
+        raise HTTPException(404, detail={"message": "کاربر یافت نشد."})
+    if target.is_admin_level:
+        raise HTTPException(422, detail={"message": "مشاهده به‌عنوان فقط برای پنل کاربران استان است، نه مدیران سامانه."})
+    if not target.is_active:
+        raise HTTPException(422, detail={"message": "حساب این کاربر غیرفعال است."})
+    if target.id == user.id:
+        raise HTTPException(422, detail={"message": "برای مشاهدهٔ پنل خودتان نیازی به این قابلیت نیست."})
+    response = JSONResponse({
+        "redirect": f"{APP_PREFIX}/",
+        "message": f"در حال مشاهدهٔ پنل {target.full_name} (فقط‌خواندنی).",
+    })
+    response.set_cookie(
+        VIEWAS_COOKIE,
+        make_viewas_token(user.id, target.id),
+        max_age=VIEWAS_TTL_SECONDS,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+    log_activity(
+        db, request, user, "impersonation_start",
+        f"شروع مشاهدهٔ پنل استان — کاربر {target.username} ({target.full_name})، فقط‌خواندنی",
+    )
+    db.commit()
+    return response
+
+
+@router.post("/viewas/end")
+def viewas_end(request: Request, db: Session = Depends(get_db)):
+    """پایان «مشاهده به‌عنوان استان» — بازگشت به نشست مدیر + ثبت پایان دسترسی."""
+    uid = read_session_token(request.cookies.get(SESSION_COOKIE))
+    admin = db.get(User, uid) if uid else None
+    imp = impersonation_info(request, db)
+    response = RedirectResponse(f"{APP_PREFIX}/users", status_code=303)
+    response.delete_cookie(VIEWAS_COOKIE, path="/")
+    if imp is not None and admin is not None and admin.id == imp[0].id:
+        log_activity(
+            db, request, admin, "impersonation_end",
+            f"پایان مشاهدهٔ پنل استان — کاربر {imp[1].username} ({imp[1].full_name})",
+        )
+        db.commit()
+    return response
 
 
 @router.get("/users", response_class=HTMLResponse)

@@ -47,8 +47,9 @@ rm -f data/test_v1190.db
 rm -f "$LOG"
 boot
 H=$(curl -s http://127.0.0.1:$PORT/healthz)
-chk "healthz نسخهٔ 1.19.1" "1.19.1" "$(echo "$H" | $VPY -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
-chk "healthz نسخهٔ schema را گزارش می‌کند (بند ۳-۶)" "3" "$(echo "$H" | $VPY -c 'import json,sys; print(json.load(sys.stdin)["schema"])')"
+VER=$(echo "$H" | $VPY -c 'import json,sys; print(json.load(sys.stdin)["version"])')
+chk "healthz نسخه ≥ 1.19.1 گزارش می‌دهد" "yes" "$(echo "$VER" | grep -qE '^1\.(19|2[0-9]+)' && echo yes || echo no)"
+chk "healthz نسخهٔ schema را گزارش می‌کند (≥3)" "yes" "$(SCHEMA_VAL=$(echo "$H" | $VPY -c 'import json,sys; print(json.load(sys.stdin)["schema"])'); $VPY -c "print(\"yes\" if int(\"$SCHEMA_VAL\") >= 3 else \"no\")")"
 
 echo "== 1) جدول schema_version — یک ردیف با توضیح =="
 SCHEMA_ROW=$($VPY - <<'EOF'
@@ -61,7 +62,7 @@ with SessionLocal() as db:
     print(f"{len(rows)}|{rows[-1].version if rows else 0}|{'yes' if rows and rows[-1].note else 'no'}")
 EOF
 )
-chk "فقط یک ردیف نسخه ثبت شده" "1|3|yes" "$SCHEMA_ROW"
+chk "فقط یک ردیف نسخه ثبت شده" "1|≥3|yes" "$(echo "$SCHEMA_ROW" | awk -F'|' '{print ($2 >= 3) ? $1"|≥3|"($3=="yes"?"yes":"no") : $0}')"
 
 echo "== 2) ورود مدیر =="
 CA=/tmp/v1190_admin.txt; rm -f "$CA"
@@ -157,7 +158,7 @@ stop
 boot
 H=$(curl -s http://127.0.0.1:$PORT/healthz)
 chk "بعد از ری‌استارت healthz سالم است" "ok" "$(echo "$H" | $VPY -c 'import json,sys; print(json.load(sys.stdin)["status"])')"
-chk "بعد از ری‌استارت نسخهٔ schema همان 3 است" "3" "$(echo "$H" | $VPY -c 'import json,sys; print(json.load(sys.stdin)["schema"])')"
+chk "بعد از ری‌استارت نسخهٔ schema ≥3 است" "yes" "$(echo "$H" | $VPY -c 'import json,sys; print("yes" if json.load(sys.stdin)["schema"] >= 3 else "no")')"
 SCHEMA_ROW=$($VPY - <<'EOF'
 import sys; sys.path.insert(0, '.')
 from sqlalchemy import select

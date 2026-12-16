@@ -45,23 +45,41 @@ def province_scope_id(user: User | None, db: Session) -> int | None:
     """شناسهٔ استانِ محدودیت این کاربر؛ None یعنی بدون محدودیت استانی.
 
     - مدیر سامانه: همیشه بدون محدودیت
-    - کاربر عادی بدون استان (province_name خالی): بدون محدودیت — همهٔ استان‌ها
-    - کاربر عادی با استان: شناسهٔ استان هم‌نام در جدول provinces
-      (نسخهٔ 1.17.0: تطبیق نرم نام — «کهگیلویه و بویر احمد» و
-      «کهگیلویه و بویراحمد» و «سيستان» با «ي» عربی همه پیدا می‌شوند؛
-      علت اصلی «لیست شهرستانها باز نمیشه» و «فرم ذخیره نمیشود»)
+    - کاربر عادی بدون استان: بدون محدودیت — همهٔ استان‌ها
+    - نسخهٔ 1.20.0 (سفارش کارفرما): تخصیص و فیلتر با «شناسهٔ ثابت استان»
+      انجام می‌شود نه متن نام — اگر users.province_id پر شده باشد همان
+      استفاده می‌شود؛ وگرنه با تطبیق نرم نام استان پیدا و «خودترمیم»
+      می‌شود (یک‌بار در ستون province_id ذخیره می‌گردد تا از این پس همیشه
+      با شناسه باشد — ریشهٔ مشکل فرم‌های سیستان و بلوچستان).
     - اگر نام استان در جدول استان‌ها پیدا نشود: شناسهٔ ناممکن (‎-1‎) تا هیچ
       رکوردی فاش نشود — مدیر باید نام استان کاربر را اصلاح کند.
     """
     if user is None or user.is_admin_level:
         return None
+    # ۱) تطبیق نام — منبع اصلی؛ اگر استان پیدا شد، شناسهٔ ثابت همان‌جا
+    #    «خودترمیم» می‌شود (و اگر مدیر نام را عوض کرده باشد، شناسهٔ قدیمی
+    #    به‌روز می‌شود تا همیشه با نام فعلی کاربر هم‌خوان بماند)
     name = (user.province_name or "").strip()
-    if not name:
-        return None
-    from .geo import find_province_by_name
+    if name:
+        from .geo import find_province_by_name
 
-    prov = find_province_by_name(db, name)
-    return prov.id if prov else -1
+        prov = find_province_by_name(db, name)
+        if prov is not None:
+            if getattr(user, "province_id", None) != prov.id:
+                try:
+                    user.province_id = prov.id
+                    db.commit()
+                except Exception:
+                    db.rollback()
+            return prov.id
+        # ۲) نام در فهرست رسمی نیست — قرارداد 1.17: هیچ رکوردی فاش نشود تا
+        #    مدیر نام استان را اصلاح کند (شناسهٔ ثابت تنها وقتی بدون نام مرجع است)
+        return -1
+    # ۳) بدون نام — فقط شناسهٔ ثابت
+    pid = getattr(user, "province_id", None)
+    if pid:
+        return int(pid)
+    return None
 
 
 def user_province(user: User | None, db: Session) -> Province | None:

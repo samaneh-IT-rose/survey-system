@@ -44,6 +44,7 @@ from ..utils.security import (
     normalize_username,
     password_variants,
     store_user_password,
+    username_candidates,
     verify_password,
 )
 from ..auth import _load_user
@@ -180,7 +181,13 @@ async def login_do(request: Request, db: Session = Depends(get_db)):
             status_code=429,
         )
 
-    user = db.scalars(select(User).where(User.username == username)).first()
+    user = None
+    # نسخهٔ 1.20.0 — جست‌وجو با همهٔ گونه‌های منطقی نام کاربری: عین ورودی،
+    # بدون صفرهای ابتدایی، و تکمیل به ۱۰ رقم (ریشهٔ ورود‌نشدن بعضی کاربران:
+    # صفر ابتدای کد ملی در دیتابیس از بین رفته بود)
+    candidates = username_candidates(username)
+    if candidates:
+        user = db.scalars(select(User).where(User.username.in_(candidates))).first()
     if user is None:
         # شاید کاربر رمز را با ارقام فارسی برای نام کاربری خودش زده باشد
         # (نام کاربری در ورود گروهی = کد ملی) — جست‌وجو با مقدار خام هم
@@ -188,7 +195,7 @@ async def login_do(request: Request, db: Session = Depends(get_db)):
 
         raw = str(form.get("username") or "").strip()
         alt = raw.translate(FA_DIGITS).strip().lower()
-        if alt != username and alt:
+        if alt != username and alt and alt not in candidates:
             user = db.scalars(select(User).where(User.username == alt)).first()
 
     # آزمایش رمز با همهٔ تفسیرهای منطقی: عین ورودی، ارقام فارسی→لاتین،

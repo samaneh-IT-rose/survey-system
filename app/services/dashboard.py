@@ -118,10 +118,14 @@ def build_dashboard(db: Session, *, q=None, province_id=None, county_id=None,
 
     total = db.scalar(select(func.count()).select_from(ids_sub)) or 0
 
-    # فرم‌های موردی (مثل مورد حاد حضوری) وضعیت تماس و جدول امتیاز ندارند —
-    # در نرخ تکمیل، توزیع وضعیت تماس و تحلیل تلفیقی رضایت وارد نمی‌شوند
-    # (نسخهٔ 1.11.0)
-    case_keys = {f["key"] for f in enabled_forms() if f.get("kind") == "case"}
+    # فرم‌های بدون جدول امتیاز پنج‌گزینه‌ای (مورد حاد + کارگاه آموزشی با مقیاس
+    # چهارگزینه‌ای خودش) در نرخ تکمیل، توزیع وضعیت تماس و تحلیل تلفیقی وارد
+    # نمی‌شوند — نسخهٔ 1.11.0 و 1.20.0
+    case_keys = {
+        f["key"]
+        for f in enabled_forms()
+        if f.get("kind") in ("case", "workshop")
+    }
 
     completed_stmt = (
         select(func.count())

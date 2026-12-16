@@ -42,7 +42,7 @@ from ..utils.security import decrypt_secret, store_user_password
 router = APIRouter(prefix="/api/users", tags=["users"])
 
 
-def _profile_from_payload(payload: dict, target: User | None = None) -> tuple[dict, list[str]]:
+def _profile_from_payload(payload: dict, target: User | None = None, db: Session | None = None) -> tuple[dict, list[str]]:
     """استخراج فیلدهای مشخصات سازمانی از payload — فقط کلیدهای ارسال‌شده.
 
     خروجی: (values، نام فیلدهای تغییرکرده) — برای ثبت در لاگ تغییرات.
@@ -71,6 +71,18 @@ def _profile_from_payload(payload: dict, target: User | None = None) -> tuple[di
         values[key] = v
         if target is None or getattr(target, key) != v:
             changed.append(label)
+    # شناسهٔ ثابت استان — نسخهٔ 1.20.0: با تغییر استان کاربر، شناسهٔ ثابت هم
+    # از فهرست رسمی پر می‌شود (تخصیص/فیلتر با شناسه، نه متن نام)
+    if "province_name" in values and db is not None:
+        from ..services.geo import find_province_by_name, normalize_province_name
+
+        # نام استان به نام رسمی جدول استان‌ها یکدست می‌شود (مثل ورود اکسل) +
+        # شناسهٔ ثابت استان برای تخصیص/فیلتر (نسخهٔ 1.20.0)
+        values["province_name"] = normalize_province_name(values["province_name"], db)
+        prov = find_province_by_name(db, values["province_name"]) if values["province_name"] else None
+        values["province_id"] = prov.id if prov is not None else None
+        if target is None or getattr(target, "province_id", None) != values["province_id"]:
+            changed.append("شناسهٔ استان")
     # لایهٔ دسترسی سازمانی (نسخهٔ 1.9.0) — فقط مقادیر معتبر پذیرفته می‌شود
     if "access_layer" in payload:
         layer = str(payload.get("access_layer") or "").strip()
@@ -211,7 +223,7 @@ def create_user(payload: dict, admin: User = Depends(api_admin), db: Session = D
     if len(password) < 6:
         raise HTTPException(422, detail={"message": "رمز عبور باید حداقل ۶ نویسه باشد."})
     allowed_forms = _clean_allowed_forms(payload.get("allowed_forms"))
-    profile, _ = _profile_from_payload(payload)
+    profile, _ = _profile_from_payload(payload, db=db)
 
     user = User(
         username=username,
@@ -259,7 +271,7 @@ def update_user(user_id: int, payload: dict, admin: User = Depends(api_admin), d
         user.full_name = str(payload["full_name"]).strip() or user.username
         changes.append("نام")
 
-    profile, profile_changed = _profile_from_payload(payload, target=user)
+    profile, profile_changed = _profile_from_payload(payload, target=user, db=db)
     for key, val in profile.items():
         setattr(user, key, val)
     if profile_changed:

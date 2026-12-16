@@ -73,6 +73,8 @@ def serialize_criticism(s: Survey) -> dict:
     local = s.created_at
     return {
         "id": s.id,
+        # کد پیگیری یکتای پاسخ — نسخهٔ 1.20.0 (سفارش: برای انتقادات هم کد صادر شود)
+        "tracking_code": s.tracking_code or "",
         "form_key": s.form_key or "tel",
         "form_title": form_short_title(s.form_key),
         "first_name": s.first_name,

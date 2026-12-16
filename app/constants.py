@@ -12,6 +12,17 @@ RATING_OPTIONS: list[tuple[int, str]] = [
 
 RATING_LABELS = [label for _, label in RATING_OPTIONS]
 RATING_LABEL_TO_SCORE = {label: score for score, label in RATING_OPTIONS}
+
+# ── مقیاس فرم ارزشیابی کارگاه‌های آموزشی (نسخهٔ 1.20.0) ──
+# مطابق فایل نمونهٔ «فرم ارزشیابی کارگاه آموزشی»: چهار گزینه عالی/خوب/متوسط/ضعیف
+WORKSHOP_RATING_OPTIONS: list[tuple[int, str]] = [
+    (4, "عالی"),
+    (3, "خوب"),
+    (2, "متوسط"),
+    (1, "ضعیف"),
+]
+WORKSHOP_RATING_LABELS = [label for _, label in WORKSHOP_RATING_OPTIONS]
+WORKSHOP_RATING_LABEL_TO_SCORE = {label: score for score, label in WORKSHOP_RATING_OPTIONS}
 RATING_SCORE_TO_LABEL = {score: label for score, label in RATING_OPTIONS}
 
 # برچسب پاسخ خالی در داشبورد — جداگانه گزارش می‌شود و از محاسبه میانگین حذف می‌گردد

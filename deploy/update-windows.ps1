@@ -3,6 +3,30 @@
 #  Updates the app code on C:\survey-system.
 #  WITHOUT touching: database (data\), logs, venv, run-server.bat
 #
+#  WHAT IS NEW IN app v1.20.0 (eight client items - login/forms/tracking/viewas):
+#   - login fix: usernames stored WITHOUT the leading zero (Excel treated the
+#     national code as a number) now log in with the FULL code - all reasonable
+#     variants are tried; the password itself is never changed on login and is
+#     never written to any log.
+#   - Sistan-Baluchestan: forms assignment/filtering now uses the FIXED
+#     province ID (users.province_id, auto-filled and self-healing), plus
+#     softer name matching (Arabic characters, extra words, swapped order).
+#   - NEW form: «فرم ارزشیابی کارگاه‌های آموزشی» exactly per the client's
+#     Word file (4 header fields, 15 questions عالی/خوب/متوسط/ضعیف, info
+#     sources multi-choice) + optional «انتقادات و پیشنهادات» shown in full
+#     in details and PDF; same official print template and A4 rules.
+#   - TRACKING CODE for every submitted answer in ALL forms (TR-XXXXXXXX):
+#     shown in the success message, record details and PDF; issued for old
+#     records too without changing their content; never changes afterwards.
+#   - «مشاهده به‌عنوان استان»: the admin opens a province user's panel
+#     READ-ONLY via a signed cookie - the user's password is untouched, no
+#     forced change message, start/end logged in the activity log.
+#   - the «نمایش رمز» button is replaced by a «رمز عبور / بازنشانی» dialog:
+#     current password visible to the admin + one-click «ارسال درخواست
+#     بازنشانی رمز» with clear request status; no more dead-end «نامشخص».
+#   - NEW login page per the client's design (lolginform2): title above the
+#     frame, pastel dome art, fields inside the crescent frame, rose logo at
+#     the bottom, login button exactly #E77F8F with dark high-contrast text.
 #  WHAT IS NEW IN script v7 (vs v6) - fixes the false "server did not start":
 #   - v6 hardcoded port 3010 for the health check. On servers where the app
 #     listens on 8090 (like yours), the new version came up fine but the

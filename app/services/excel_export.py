@@ -17,6 +17,7 @@ from ..forms_registry import enabled_forms, form_short_title
 from ..models import ContactOption, Question, Survey
 from ..services.acute import acute_cell_value, acute_column_keys, acute_field_label, parse_acute_data
 from ..services.form_template import questions_for_form
+from ..services.workshop import parse_workshop_data
 from ..utils.jalali import gdate_to_jalali_str, today_jalali_str
 
 HEADER_FILL = PatternFill("solid", fgColor="BA376D")
@@ -135,6 +136,11 @@ def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
     # بلوک فیلدهای اختصاصی فرم مورد حاد (نسخهٔ 1.11.0) — این فرم جدول امتیاز ندارد
     acute_visible = any(f["key"] == "acute" for f in forms)
     acute_cols = acute_column_keys() if acute_visible else []
+    # بلوک فیلدهای اختصاصی فرم کارگاه — نسخهٔ 1.20.0
+    workshop_visible = any(f["key"] == "workshop" for f in forms)
+    from ..services.workshop import FIELD_LABELS as WORKSHOP_FIELD_LABELS
+
+    workshop_cols = list(WORKSHOP_FIELD_LABELS.keys()) if workshop_visible else []
     rows = _fetch_filtered(db, filters, user=user)
 
     wb = Workbook()
@@ -143,7 +149,7 @@ def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
     ws.sheet_view.rightToLeft = True
 
     headers = [
-        "ردیف", "فرم", "نام", "نام خانوادگی", "کد ملی", "شماره تماس مراجع",
+        "ردیف", "کد پیگیری", "فرم", "نام", "نام خانوادگی", "کد ملی", "شماره تماس مراجع",
         "استان", "شهرستان", "تاریخ نظرسنجی (شمسی)", "وضعیت تماس",
         "مشاور", "نوع خدمت", "تاریخ دریافت خدمت (شمسی)",
         "نقاط قوت مشاوره تلفنی", "پیشنهاد بهبود", "مسئول اجرایی",
@@ -157,6 +163,9 @@ def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
             question_columns.append((f["key"], q.text))
     headers += [
         f"{form_short_title('acute')} — {acute_field_label(k)}" for k in acute_cols
+    ]
+    headers += [
+        f"{form_short_title('workshop')} — {WORKSHOP_FIELD_LABELS[k]}" for k in workshop_cols
     ]
     headers += ["زمان ثبت (شمسی)"]
 
@@ -186,7 +195,7 @@ def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
         strengths = " ".join(x for x in [s.strengths or "", s.strengths_extra or ""] if x)
         improvement = " ".join(x for x in [s.improvement or "", s.improvement_extra or ""] if x)
         values = [
-            i, form_short_title(s.form_key), s.first_name, s.last_name, s.national_code, s.phone,
+            i, s.tracking_code or "", form_short_title(s.form_key), s.first_name, s.last_name, s.national_code, s.phone,
             s.province.name, s.county.name, gdate_to_jalali_str(s.survey_date), contact_text,
             s.counselor or "", s.service_type or "", s.service_date or "",
             strengths, improvement, s.supervisor_name or "",
@@ -203,6 +212,10 @@ def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
         rec_acute = parse_acute_data(getattr(s, "acute_data", "") or "") if rec_form == "acute" else {}
         for k in acute_cols:
             values.append(acute_cell_value(rec_acute, k) if rec_form == "acute" else "")
+        # بلوک فرم کارگاه — نسخهٔ 1.20.0
+        rec_workshop = parse_workshop_data(getattr(s, "extra_data", "") or "") if rec_form == "workshop" else {}
+        for k in workshop_cols:
+            values.append(rec_workshop.get(k, "") if rec_form == "workshop" else "")
         values += [
             gdate_to_jalali_str(s.created_at.date()) if s.created_at else "",
         ]
@@ -213,15 +226,17 @@ def build_excel(db: Session, filters: dict, user=None) -> tuple[bytes, str]:
             c.alignment = CENTER if col in (1, 4, 5, 8) else RIGHT
 
     # عرض ستون‌ها
-    base_widths = [6, 16, 14, 16, 14, 14, 12, 14, 16, 24, 14, 14, 16, 30, 30, 18, 30]
+    base_widths = [6, 14, 16, 14, 16, 14, 14, 12, 14, 16, 24, 14, 14, 16, 30, 30, 18, 30]
     for col, w in enumerate(base_widths, start=1):
         ws.column_dimensions[get_column_letter(col)].width = w
     for i in range(len(question_columns)):
         ws.column_dimensions[get_column_letter(len(base_widths) + i + 1)].width = 16
     for i in range(len(acute_cols)):
         ws.column_dimensions[get_column_letter(len(base_widths) + len(question_columns) + i + 1)].width = 18
+    for i in range(len(workshop_cols)):
+        ws.column_dimensions[get_column_letter(len(base_widths) + len(question_columns) + len(acute_cols) + i + 1)].width = 18
     ws.column_dimensions[get_column_letter(len(headers))].width = 16
-    ws.freeze_panes = "D3"
+    ws.freeze_panes = "E3"
 
     bio = io.BytesIO()
     wb.save(bio)

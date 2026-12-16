@@ -186,6 +186,13 @@ class Survey(Base):
     )
     # کدام فرم ثبت این رکورد را ساخته؟ (tel / individual / ...) — رکوردهای قدیمی تلفنی‌اند
     form_key: Mapped[str] = mapped_column(String(20), nullable=False, default="tel", server_default="tel", index=True)
+    # کد پیگیری یکتا و ثابت هر پاسخ ثبت‌شده — نسخهٔ 1.20.0 (متمایز از «کد فرم»
+    # که شناسهٔ نوع فرم است؛ کد پیگیری شناسهٔ خودِ پاسخ است) — برای رکوردهای
+    # قدیمی هنگام استارت صادر می‌شود (backfill) و دیگر تغییر نمی‌کند
+    tracking_code: Mapped[str] = mapped_column(String(24), nullable=False, default="", server_default="", index=True)
+    # دادهٔ اختصاصی سایر فرم‌ها (JSON) — فعلاً فرم کارگاه: عنوان کارگاه، نام استاد،
+    # تاریخ و محل برگزاری و گزینه‌های «چگونه اطلاع پیدا کردید» (نسخهٔ 1.20.0)
+    extra_data: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     # ثبت‌کنندهٔ رکورد — برای قید «فقط داده‌های خودش»؛ رکوردهای قدیمی NULL هستند
     # و برای همهٔ کاربران دارای مجوز مشاهده دیده می‌شوند
     created_by: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
@@ -287,6 +294,11 @@ class User(Base):
     national_id: Mapped[str] = mapped_column(String(10), nullable=False, default="", server_default="")
     # استان محل خدمت کاربر — متن آزاد (مثل «آذربایجان غربی»)، نه کلید خارجی جدول استان‌ها
     province_name: Mapped[str] = mapped_column(String(80), nullable=False, default="", server_default="")
+    # شناسهٔ ثابت استان کاربر — نسخهٔ 1.20.0: تخصیص و فیلتر بر اساس شناسهٔ ثابت
+    # انجام می‌شود نه متن نام استان (سفارش کارفرما؛ ریشهٔ مشکل فرم‌های
+    # سیستان و بلوچستان). خالی یعنی هنوز از province_name پر نشده —
+    # در استارت و هنگام استفاده خودکار پر می‌شود.
+    province_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     phone: Mapped[str] = mapped_column(String(15), nullable=False, default="", server_default="")
     # سمت / گروه سازمانی — از نام شیت اکسل گرفته می‌شود («مسئولین اجرایی»، «مدیران کلینیک»)
     position: Mapped[str] = mapped_column(String(80), nullable=False, default="", server_default="")
