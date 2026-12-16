@@ -3,6 +3,18 @@
 #  Updates the app code on C:\survey-system.
 #  WITHOUT touching: database (data\), logs, venv, run-server.bat
 #
+#  WHAT IS NEW IN app v1.20.1 (login page = the client's EXACT artwork):
+#   - the login card is no longer a hand-made SVG approximation. The client's
+#     original branding file (lolginform2.jpg) is now used AS IS: the stained
+#     glass dome, the thin pink bag-shaped frame, the rose logo and the
+#     «راه زندگی» text are all pixels of the client's own file
+#     (app\static\img\login-card.jpg). Nothing about the frame is re-drawn
+#     or restyled - same size, same look, same features.
+#   - only the username/password fields and the #E77F8F button are placed on
+#     the white area inside the frame (percentage-positioned, the image keeps
+#     its exact aspect ratio on desktop and mobile; print crop marks that were
+#     outside the artwork were removed, the branding itself is untouched).
+#
 #  WHAT IS NEW IN app v1.20.0 (eight client items - login/forms/tracking/viewas):
 #   - login fix: usernames stored WITHOUT the leading zero (Excel treated the
 #     national code as a number) now log in with the FULL code - all reasonable

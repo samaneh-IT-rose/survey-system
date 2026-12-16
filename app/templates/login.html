@@ -9,52 +9,16 @@
 </head>
 <body class="loginbody">
   <div class="loginwrap">
-    <!-- نسخهٔ 1.20.0 — طراحی جدید طبق طرح مرجع کارفرما (lolginform2):
-         عنوان بالای کادر، فیلدها و دکمهٔ ورود داخل کادر هلالی،
-         لوگوی راه زندگی در پایین کادر (بدون لوگوی بالای کادر) -->
+    <!-- نسخهٔ 1.20.1 — خودِ طرح برند کارفرما (lolginform2.jpg) عیناً به‌کار رفته:
+         گنبد شیشه‌رنگ، کادر هلالیِ کیف، لوگوی رز و «راه زندگی» همه داخل
+         app/static/img/login-card.jpg هستند و CSS هیچ خط/رنگی به کادر اضافه نمی‌کند.
+         فقط فیلدها و دکمهٔ ورود روی ناحیهٔ سفید داخل کادر می‌نشینند.
+         عنوان بالای کادر، بدون لوگوی بالای کادر -->
     <div class="lg-stage">
       <h1 class="lg-title">سامانه نظرسنجی</h1>
 
       <div class="lg-frame">
-        <!-- تزئین بالای کادر — نیم‌دایرهٔ پاستلی با خط‌کشی سفید (شیشه‌رنگی) -->
-        <svg class="lg-art" viewBox="0 0 300 96" aria-hidden="true" focusable="false">
-          <defs>
-            <clipPath id="lgDome"><path d="M0,96 L0,60 A150,60 0 0 1 300,60 L300,96 Z"/></clipPath>
-          </defs>
-          <g clip-path="url(#lgDome)">
-            <rect width="300" height="96" fill="#fbe3e6"/>
-            <circle cx="70" cy="88" r="52" fill="#f7c8d0"/>
-            <circle cx="228" cy="90" r="56" fill="#fbe9d8"/>
-            <circle cx="160" cy="96" r="60" fill="#d8efe2"/>
-            <!-- خطوط شیشه‌رنگ سفید -->
-            <path d="M0,64 A150,62 0 0 1 300,64" fill="none" stroke="#ffffff" stroke-width="2.4"/>
-            <path d="M62,96 C 80,66 108,52 150,50 C 192,52 220,66 238,96" fill="none" stroke="#ffffff" stroke-width="2"/>
-            <path d="M150,50 C 150,66 150,80 150,96" fill="none" stroke="#ffffff" stroke-width="2"/>
-            <!-- نمای نیم‌رخ زن (خط سفید) -->
-            <path d="M96,88 C 98,76 104,68 112,64 C 118,61 124,62 128,66 C 131,69 131,73 129,76 L 133,80 L 129,82 C 130,86 134,88 138,88"
-                  fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
-            <!-- گل رز -->
-            <g stroke="#ffffff" stroke-width="1.8" fill="none" stroke-linecap="round">
-              <path d="M204,84 C 200,76 204,68 212,68 C 220,68 224,76 220,84"/>
-              <path d="M206,82 C 204,76 208,72 212,72 C 216,72 220,76 218,82"/>
-              <path d="M209,80 C 209,76 211,74 213,75"/>
-              <path d="M212,84 C 210,90 206,93 200,94"/>
-              <path d="M218,86 C 222,92 228,94 234,93"/>
-            </g>
-            <!-- برگ‌ها و نقطه‌ها -->
-            <g fill="#ffffff" opacity="0.9">
-              <ellipse cx="184" cy="90" rx="7" ry="3.2" transform="rotate(-28 184 90)"/>
-              <ellipse cx="240" cy="82" rx="7" ry="3.2" transform="rotate(24 240 82)"/>
-              <circle cx="42" cy="58" r="2.4"/>
-              <circle cx="52" cy="44" r="1.8"/>
-              <circle cx="256" cy="52" r="2.4"/>
-              <circle cx="246" cy="38" r="1.8"/>
-              <circle cx="150" cy="26" r="2"/>
-              <circle cx="112" cy="34" r="1.7"/>
-              <circle cx="192" cy="32" r="1.7"/>
-            </g>
-          </g>
-        </svg>
+        <img class="lg-art" src="{{ asset('static/img/login-card.jpg') }}" alt="">
 
         <div class="lg-inner">
           {% if created %}
@@ -92,11 +56,8 @@
           {% endif %}
         </div>
 
-        <!-- لوگوی پایین کادر هلالی — مطابق طرح مرجع (باقی می‌ماند) -->
-        <div class="lg-brandfoot">
-          <img src="{{ logo_icon_url }}" alt="لوگو">
-          <div class="lg-org">{{ org_name }}</div>
-        </div>
+        <!-- لوگوی پایین کادر داخل تصویر برند است؛ این لایه فقط نشانگر همان ناحیه است -->
+        <div class="lg-brandfoot" role="img" aria-label="{{ org_name }}"></div>
       </div>
     </div>
   </div>

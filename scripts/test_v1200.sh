@@ -49,7 +49,7 @@ rm -f data/test_v1200.db
 rm -f "$LOG"
 boot
 H=$(curl -s http://127.0.0.1:$PORT/healthz)
-chk "healthz نسخهٔ 1.20.0" "1.20.0" "$(echo "$H" | $VPY -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
+chk "healthz نسخهٔ 1.20.1 (بند ۸ — صفحهٔ ورود با تصویر برند)" "1.20.1" "$(echo "$H" | $VPY -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
 chk "healthz نسخهٔ schema = 4 (بند ۳-۶)" "4" "$(echo "$H" | $VPY -c 'import json,sys; print(json.load(sys.stdin)["schema"])')"
 
 echo "== 1) ورود مدیر =="
@@ -273,9 +273,12 @@ has "عنوان «سامانه نظرسنجی» بالای کادر" "$L" 'lg-ti
 has "کادر هلالی جدید" "$L" "lg-frame"
 nohas "لوگو از بالای کادر حذف شده (برند داخل کادر نیست)" "$L" 'lf-brand'
 has "لوگوی پایین کادر هلالی باقی است" "$L" "lg-brandfoot"
+has "1.20.1 — خودِ تصویر برند کارفرما در صفحهٔ ورود به‌کار رفته" "$L" "login-card.jpg"
+nohas "بازسازی SVG قبلی حذف شده (تصویر عین طرح جایگزین شده)" "$L" 'lgDome'
 CSS=$(cat app/static/css/styles.css)
 has "رنگ دقیق دکمهٔ ورود ‎#E77F8F‎" "$CSS" 'background: #E77F8F !important'
 has "متن دکمه با کنتراست تیره" "$CSS" 'color: #3D1A22'
+has "کادر بدون حاشیهٔ CSS (خودِ کادر داخل تصویر برند است)" "$CSS" 'بدون حاشیهٔ CSS'
 
 echo "== 9) رگرسیون — ثبت فرم تلفنی و کد پیگیری =="
 curl -s -b "$CA" -X POST "$B/api/users" -H "Content-Type: application/json" -d '{"username":"opuser","full_name":"کاربر ثبت","password":"Op#2026xx","role":"operator","level":"user","must_change_password":false,"province_name":"خراسان رضوی"}' > /dev/null
