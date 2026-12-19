@@ -1,5 +1,7 @@
 # ==============================================================
-#  Survey System - WINDOWS UPDATE SCRIPT  (v7 - auto port detect)
+#  Survey System - WINDOWS UPDATE SCRIPT
+#  (v8 - DESKTOP EDITION: put this file and survey-system.zip
+#   together ON THE DESKTOP and just run it - no cd needed)
 #  Updates the app code on C:\survey-system.
 #  WITHOUT touching: database (data\), logs, venv, run-server.bat
 #
@@ -185,11 +187,18 @@
 #   - v3 asks /healthz after the restart and shows the REAL running
 #     version, so you can see with your own eyes that it worked.
 #
-#  HOW TO USE:
-#   1) put the new survey-system.zip anywhere (Desktop is fine)
-#   2) right-click PowerShell -> Run as Administrator
-#   3) powershell -ExecutionPolicy Bypass -File .\update-windows.ps1
-#      (or:  .\update-windows.ps1 -ZipPath "C:\path\survey-system.zip")
+#  HOW TO USE (Desktop):
+#   1) put survey-system.zip ON THE DESKTOP, next to this file
+#   2) right-click this file -> "Run with PowerShell"
+#      (if Windows asks about the policy, choose [1] Yes / Allow)
+#   OR, from an Administrator PowerShell:
+#      cd ([Environment]::GetFolderPath('Desktop'))
+#      powershell -ExecutionPolicy Bypass -File .\update-windows.ps1
+#   The zip is looked for HERE (in this order):
+#      YOUR Desktop (the REAL one - OneDrive included), next to
+#      this file, Downloads, Documents, C:\survey-system, and
+#      every user's Desktop/Downloads as a last resort.
+#   (or:  .\update-windows.ps1 -ZipPath "C:\path\survey-system.zip")
 # ==============================================================
 
 param([string]$ZipPath = "")
@@ -220,7 +229,7 @@ if (Test-Path $runbat) {
 }
 
 Write-Host "==============================================" -ForegroundColor Cyan
-Write-Host " Survey System - Update from LOCAL ZIP (v7)"   -ForegroundColor Cyan
+Write-Host " Survey System - Update from LOCAL ZIP (v8 - Desktop)" -ForegroundColor Cyan
 Write-Host "==============================================" -ForegroundColor Cyan
 
 function Stop-WithError($msg) {
@@ -258,11 +267,20 @@ if (-not (Test-Path "$APPDIR\venv\Scripts\python.exe")) {
 }
 
 # ---------- 1) find the NEW zip on disk (no GitHub download!) ----------
+# v8: the REAL Desktop first. On Windows 10/11 the Desktop is often
+# moved into OneDrive (C:\Users\<name>\OneDrive\Desktop), and the
+# plain "$HOME\Desktop" guess silently misses it. GetFolderPath
+# always returns the folder Windows REALLY uses, OneDrive or not.
+$realDesktop = ""
+try { $realDesktop = [Environment]::GetFolderPath("Desktop") } catch { }
+
 $candidates = New-Object System.Collections.Generic.List[string]
 if ($ZipPath -ne "") { $candidates.Add($ZipPath) }
-$candidates.Add((Join-Path $PSScriptRoot "survey-system.zip"))
-$candidates.Add("$HOME\Downloads\survey-system.zip")
+if ($realDesktop) { $candidates.Add((Join-Path $realDesktop "survey-system.zip")) }
 $candidates.Add("$HOME\Desktop\survey-system.zip")
+$candidates.Add("$HOME\OneDrive\Desktop\survey-system.zip")
+if ($PSScriptRoot) { $candidates.Add((Join-Path $PSScriptRoot "survey-system.zip")) }
+$candidates.Add("$HOME\Downloads\survey-system.zip")
 $candidates.Add("$HOME\Documents\survey-system.zip")
 $candidates.Add("C:\survey-system\survey-system.zip")
 $candidates.Add((Join-Path (Get-Location).Path "survey-system.zip"))
@@ -272,18 +290,26 @@ foreach ($c in $candidates) {
     if ($c -and (Test-Path $c)) { $LOCALZIP = $c; break }
 }
 if (-not $LOCALZIP) {
-    try {
-        $found = Get-ChildItem "C:\Users\*\Downloads\survey-system.zip" -Force -ErrorAction SilentlyContinue |
-                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($found) { $LOCALZIP = $found.FullName }
-    } catch { }
+    $found = @()
+    try { $found += Get-ChildItem "C:\Users\*\Desktop\survey-system.zip" -Force -ErrorAction SilentlyContinue } catch { }
+    try { $found += Get-ChildItem "C:\Users\*\OneDrive\Desktop\survey-system.zip" -Force -ErrorAction SilentlyContinue } catch { }
+    try { $found += Get-ChildItem "C:\Users\*\OneDrive\*\Desktop\survey-system.zip" -Force -ErrorAction SilentlyContinue } catch { }
+    try { $found += Get-ChildItem "C:\Users\*\Downloads\survey-system.zip" -Force -ErrorAction SilentlyContinue } catch { }
+    $found = @($found | Where-Object { $_ })
+    if ($found.Count -gt 0) {
+        $LOCALZIP = ($found | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+    }
 }
 if (-not $LOCALZIP) {
     Write-Host ""
     Write-Host "survey-system.zip was NOT FOUND on this computer." -ForegroundColor Red
     Write-Host ""
     Write-Host "Copy the new survey-system.zip (from the chat) to ONE of these folders:" -ForegroundColor Yellow
-    Write-Host "  - Desktop" -ForegroundColor Yellow
+    if ($realDesktop) {
+        Write-Host ("  - YOUR DESKTOP is: " + $realDesktop) -ForegroundColor Yellow
+    } else {
+        Write-Host "  - Desktop" -ForegroundColor Yellow
+    }
     Write-Host "  - Downloads" -ForegroundColor Yellow
     Write-Host "  - C:\survey-system" -ForegroundColor Yellow
     Write-Host "then run this script again."
