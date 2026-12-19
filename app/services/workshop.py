@@ -115,3 +115,28 @@ def validate_workshop_data(data: dict) -> tuple[dict, dict[str, str]]:
                 picked.append(val)
     clean["info_source"] = picked  # اختیاری — خالی مجاز است
     return clean, errors
+
+
+# ── ستون‌های اختصاصی فرم کارگاه در «استخراج داده» — نسخهٔ 1.21.0 ──
+# چهار فیلد مشخصات + منابع اطلاع‌رسانی؛ مثل فیلدهای فرم حاد با توکن «w:کلید»
+WORKSHOP_EXTRACT_LABELS: dict[str, str] = {
+    **FIELD_LABELS,
+    "info_source": "منابع اطلاع‌رسانی",
+}
+
+
+def workshop_column_keys() -> list[str]:
+    """ترتیب استاندارد ستون‌های اختصاصی کارگاه در استخراج داده."""
+    return list(WORKSHOP_EXTRACT_LABELS.keys())
+
+
+def workshop_field_label(key: str) -> str:
+    """برچسب فارسی یک فیلد اختصاصی کارگاه."""
+    return WORKSHOP_EXTRACT_LABELS.get(key, key)
+
+
+def workshop_cell_value(data: dict, key: str) -> str:
+    """مقدار یک ستون اختصاصی کارگاه برای استخراج/اکسل — منابع با «، » جمع می‌شود."""
+    if key == "info_source":
+        return "، ".join(data.get("info_source") or [])
+    return data.get(key, "")

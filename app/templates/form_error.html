@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }} — {{ app_title }}{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>{{ page_title }}</h1>
+    <div class="sub">این صفحه به‌جای پیام خام خطا نمایش داده می‌شود تا علت دقیقاً روشن باشد</div>
+  </div>
+</div>
+
+<section class="card">
+  <div class="errorbox" role="alert">
+    <h2>{{ error_title }}</h2>
+    <p>{{ error_message }}</p>
+    {% if error_hint %}<p class="sub">{{ error_hint }}</p>{% endif %}
+  </div>
+  <div class="erroractions">
+    {% if user and user.has_perm('view') %}
+    <a class="btn primary sm" href="{{ prefix }}/records">بازگشت به آرشیو فرم‌ها</a>
+    {% endif %}
+    {% if user and user.has_perm('edit') and forms %}
+    <a class="btn sm" href="{{ prefix }}{{ forms[0].url }}">رفتن به اولین فرمِ قابل ثبت من</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

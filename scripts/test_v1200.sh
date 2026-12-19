@@ -49,8 +49,8 @@ rm -f data/test_v1200.db
 rm -f "$LOG"
 boot
 H=$(curl -s http://127.0.0.1:$PORT/healthz)
-chk "healthz نسخهٔ 1.20.1 (بند ۸ — صفحهٔ ورود با تصویر برند)" "1.20.1" "$(echo "$H" | $VPY -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
-chk "healthz نسخهٔ schema = 4 (بند ۳-۶)" "4" "$(echo "$H" | $VPY -c 'import json,sys; print(json.load(sys.stdin)["schema"])')"
+chk "healthz نسخهٔ فعلی (بند ۸ — صفحهٔ ورود با تصویر برند)" "1.21.0" "$(echo "$H" | $VPY -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
+chk "healthz نسخهٔ schema ≥ 4 (بند ۳-۶)" "yes" "$(echo "$H" | $VPY -c 'import json,sys; print("yes" if int(json.load(sys.stdin)["schema"]) >= 4 else "no")')"
 
 echo "== 1) ورود مدیر =="
 CA=/tmp/v1200_admin.txt; rm -f "$CA"

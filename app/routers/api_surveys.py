@@ -129,52 +129,16 @@ def create_survey(payload: dict, request: Request, user: User = Depends(api_requ
     if errors:
         raise HTTPException(status_code=422, detail={"message": "اطلاعات فرم معتبر نیست.", "errors": errors})
 
-    # دادهٔ اختصاصی فرم مورد حاد — JSON آمادهٔ ذخیره (برای بقیهٔ فرم‌ها خالی)
-    from ..services.acute import acute_data_to_json
-
-    acute_json = acute_data_to_json(clean["acute_data"]) if clean.get("acute_data") is not None else ""
-    # دادهٔ اختصاصی سایر فرم‌ها (فرم کارگاه) — نسخهٔ 1.20.0
-    from ..services.workshop import workshop_data_to_json
-
-    extra_json = workshop_data_to_json(clean["extra_data"]) if clean.get("extra_data") else ""
-
     # کاربرِ دارای استان فقط فرمِ استان خودش را می‌تواند ثبت کند (نسخهٔ 1.8.0)
     scoped_pid = province_scope_id(user, db)
     if scoped_pid is not None and clean["province_id"] != scoped_pid:
         raise HTTPException(status_code=403, detail={"message": "شما فقط می‌توانید فرم‌های استان خودتان را ثبت کنید."})
 
-    survey = Survey(
-        first_name=clean["first_name"],
-        last_name=clean["last_name"],
-        national_code=clean["national_code"],
-        phone=clean["phone"],
-        province_id=clean["province_id"],
-        county_id=clean["county_id"],
-        survey_date=clean["survey_date"],
-        contact_option_id=clean["contact_option_id"],
-        form_key=clean["form_key"],
-        created_by=user.id,
-        counselor=clean.get("counselor", ""),
-        service_type=clean.get("service_type", ""),
-        service_date=clean.get("service_date", ""),
-        strengths=clean.get("strengths", ""),
-        strengths_extra=clean.get("strengths_extra", ""),
-        improvement=clean.get("improvement", ""),
-        improvement_extra=clean.get("improvement_extra", ""),
-        supervisor_name=clean.get("supervisor_name", ""),
-        supervisor_signature=clean.get("supervisor_signature", ""),
-        criticism=clean.get("criticism", ""),
-        acute_data=acute_json,
-        extra_data=extra_json,
-    )
-    db.add(survey)
-    db.flush()
-    # کد پیگیری یکتا و ثابت — نسخهٔ 1.20.0 (سفارش کارفرما)
-    from ..services.tracking import generate_tracking_code
+    # دادهٔ اختصاصی و ذخیرهٔ کامل رکورد + کد پیگیری + پاسخ‌ها — از سرویس مشترک
+    # (نسخهٔ 1.21.0: یک نقطهٔ ثبت برای وب و وب‌سرویس؛ رفتار همیشه یکسان)
+    from ..services.survey_save import persist_new_survey
 
-    survey.tracking_code = generate_tracking_code(db)
-    db.flush()
-    _save_answers(db, survey, clean)
+    survey = persist_new_survey(db, clean, created_by=user.id)
     db.commit()
     log_activity(db, request, user, "survey_create", f"رکورد {survey.id} ({survey.tracking_code}) — {survey.first_name} {survey.last_name}")
     fresh = db.scalars(select(Survey).where(Survey.id == survey.id)).unique().one()

@@ -156,53 +156,27 @@ def v1_create_survey(payload: dict, key: ApiKey = Depends(current_api_key), db: 
     if errors:
         raise HTTPException(status_code=422, detail={"message": "اطلاعات فرم معتبر نیست.", "errors": errors})
 
-    from ..models import SurveyAnswer
-    from ..constants import RATING_LABEL_TO_SCORE
-    from ..services.acute import acute_data_to_json
-    from sqlalchemy import delete as sa_delete
+    # نسخهٔ 1.21.0 — ذخیرهٔ رکورد از سرویس مشترک ثبت (survey_save) مثل مسیر وب:
+    # تا پیش از این، اینجا کپی قدیمیِ ثبت وب بود؛ فرم کارگاه با مقیاس امتیاز
+    # اشتباه ثبت می‌شد (۵۰۰)، فیلدهای اختیاری (انتقادات و…) و extra_data کارگاه
+    # از دست می‌رفت و کد پیگیری ساخته نمی‌شد.
+    from ..services.survey_save import persist_new_survey
 
-    survey = Survey(
-        first_name=clean["first_name"],
-        last_name=clean["last_name"],
-        national_code=clean["national_code"],
-        phone=clean["phone"],
-        province_id=clean["province_id"],
-        county_id=clean["county_id"],
-        survey_date=clean["survey_date"],
-        contact_option_id=clean["contact_option_id"],
-        form_key=clean["form_key"],
-        # فرم مورد حاد — JSON داده‌های اختصاصی (برای بقیهٔ فرم‌ها خالی)
-        acute_data=(
-            acute_data_to_json(clean["acute_data"]) if clean.get("acute_data") is not None else ""
-        ),
-    )
-    db.add(survey)
-    db.flush()
-    db.execute(sa_delete(SurveyAnswer).where(SurveyAnswer.survey_id == survey.id))
-    db.flush()
-    for item in clean["answers"]:
-        question_text = next(
-            (qq.text for qq in clean["active_questions"] if qq.id == item["question_id"]),
-            "",
-        )
-        db.add(
-            SurveyAnswer(
-                survey_id=survey.id,
-                question_id=item["question_id"],
-                question_text=question_text,
-                value_label=item["value"],
-                value_score=RATING_LABEL_TO_SCORE[item["value"]],
-            )
-        )
+    survey = persist_new_survey(db, clean)
     db.commit()
 
     fresh = db.scalars(select(Survey).where(Survey.id == survey.id)).unique().one()
     log_activity(
         db, None, None, "v1_survey_create",
-        f"ثبت رکورد {survey.id} از سیستم «{key.name}»",
+        f"ثبت رکورد {survey.id} ({survey.tracking_code}) از سیستم «{key.name}»",
         username_override=f"api:{key.name}",
     )
-    return {"id": fresh.id, "message": "فرم با موفقیت ذخیره شد.", "record": serialize_survey(fresh)}
+    return {
+        "id": fresh.id,
+        "tracking_code": fresh.tracking_code,
+        "message": "فرم با موفقیت ذخیره شد.",
+        "record": serialize_survey(fresh),
+    }
 
 
 @router.get("/dashboard")

@@ -837,3 +837,13 @@ html[data-mode="dark"] .pw-status { background: #12261a; color: #4ade80; border-
 }
 html[data-mode="dark"] .trackcode-banner { background: #12261a; color: #4ade80; border-color: #1e5c38; }
 .trackcode-banner bdi { font-weight: 800; letter-spacing: 1.5px; font-size: 16.5px; }
+
+/* صفحهٔ خطای دوستانه فرم‌ها (۴۰۳/۴۰۴) — نسخهٔ 1.21.0: به‌جای پیام خام JSON */
+.errorbox { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;
+  border-radius: 12px; padding: 14px 16px; line-height: 1.9; }
+.errorbox h2 { margin: 0 0 6px; font-size: 16px; color: inherit; }
+.errorbox p { margin: 0 0 4px; font-size: 13.5px; }
+.errorbox .sub { color: #9f1239; font-size: 12.5px; }
+html[data-mode="dark"] .errorbox { background: #2a1414; color: #f87171; border-color: #7f2f2f; }
+html[data-mode="dark"] .errorbox .sub { color: #fbbf24; }
+.erroractions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }

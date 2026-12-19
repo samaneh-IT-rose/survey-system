@@ -502,3 +502,22 @@ class SchemaVersion(Base):
     app_version: Mapped[str] = mapped_column(String(20), nullable=False, default="")
     note: Mapped[str] = mapped_column(Text, nullable=False, default="")
     applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now_tz)
+
+
+class AppMeta(Base):
+    """کلید/مقدارهای داخلی برنامه — حافظهٔ مهاجرت‌های سبک.
+
+    نسخهٔ 1.21.0: کلیدهای فرمِ رجیستری در هر استارت اینجا ثبت می‌شود تا فرم
+    «تازه‌افزوده‌شده» از فرم‌های قبلی تشخیص داده شود و به‌صورت خودکار به
+    «فرم‌های مجاز» کاربران محدودشده هم اضافه گردد؛ وگرنه کاربری که فهرست
+    مشخصی از فرم‌ها داشت، فرم جدید را نمی‌دید و با پیام خام
+    «به این نوع فرم دسترسی ندارید» روبه‌رو می‌شد (گزارش کارفرما).
+    """
+
+    __tablename__ = "app_meta"
+
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_now_tz, onupdate=_now_tz
+    )

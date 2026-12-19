@@ -127,6 +127,9 @@ def ensure_schema_updates(target_engine) -> None:
     ensure_tel_split(target_engine)
     ensure_v170_columns(target_engine)
     ensure_v1200_columns(target_engine)
+    # نسخهٔ 1.21.0: فرم تازه‌افزوده‌شده به‌صورت خودکار به «فرم‌های مجاز»
+    # کاربران محدودشده اضافه می‌شود (رفع خطای «به این نوع فرم دسترسی ندارید»)
+    ensure_new_forms_granted(target_engine)
 
 
 # ---------- مهاجرت نسخهٔ 1.17.0 ----------
@@ -290,6 +293,74 @@ def ensure_tel_split(target_engine) -> list[str]:
     return fixed
 
 
+# ---------- مهاجرت نسخهٔ 1.21.0: فرم تازه = فرم مجاز برای کاربران محدودشده ----------
+# ریشهٔ گزارش کارفرما: «وقتی کاربر روی اسم فرم جدید کلیک می‌کند پیام
+# {"detail":"به این نوع فرم دسترسی ندارید."} ظاهر می‌شود».
+# کاربرانی که مدیر برایشان فهرست مشخصی از «فرم‌های مجاز» ثبت کرده بود، با
+# افزوده‌شدن هر فرم جدید (اینجا: فرم ارزشیابی کارگاه‌های آموزشی) آن فرم را
+# نمی‌دیدند؛ لینک باقیمانده در سربرگ قدیمی/کش مرورگر یا نشانی مستقیم به
+# صفحهٔ ۴۰۳ JSON می‌رسید. از این نسخه هر کلید تازهٔ رجیستری به‌صورت خودکار
+# به فهرست همهٔ کاربران محدودشده اضافه می‌شود تا پس از به‌روزرسانی هیچ فرمی
+# از دست کسی نرود؛ مدیر هنوز می‌تواند بعداً از صفحهٔ «کاربران» آن را پس بگیرد.
+
+# کلیدهای فرمِ شناخته‌شده تا پیش از 1.21 — مبنای نخستین اجرا؛ فقط کلیدهای
+# خارج از این فهرست «تازه» شمرده می‌شوند (الان: workshop)
+NEW_FORM_BASELINE_KEYS: frozenset[str] = frozenset(
+    {"tel", "tel1605", "navatel", "individual", "group", "acute"}
+)
+# کلید حافظه در جدول app_meta — فهرست کلیدهای فرمی که تا استارت فعلی دیده‌اند
+META_GRANTED_FORMS = "granted_form_keys"
+
+
+def ensure_new_forms_granted(target_engine) -> list[str]:
+    """افزودن خودکار فرم‌های تازه به «فرم‌های مجاز» کاربران محدودشده — idempotent.
+
+    خروجی: فهرست «کلید,نام‌کاربری»های تغییرکرده برای لاگ استارت.
+    کاربر با فهرست خالی (همهٔ فرم‌های فعال) و مدیر سامانه دست‌نخورده می‌مانند.
+    """
+    from .forms_registry import FORM_KEYS
+
+    if "users" not in inspect(target_engine).get_table_names():
+        return []
+    registry = set(FORM_KEYS)
+    changed: list[str] = []
+    with SessionLocal() as db:
+        from .models import AppMeta, User
+
+        row = db.get(AppMeta, META_GRANTED_FORMS)
+        seen = {k.strip() for k in (row.value or "").split(",") if k.strip()} if row else set()
+        if not seen:
+            # نخستین اجرا: کلیدهای پایهٔ پیش از 1.21 «دیده‌شده» فرض می‌شوند تا
+            # فقط فرم‌های واقعاً جدید (الان: workshop) اعطا شود، نه همهٔ فرم‌ها
+            seen = set(NEW_FORM_BASELINE_KEYS)
+        new_keys = sorted(registry - seen)
+        if new_keys:
+            for u in db.scalars(select(User)).all():
+                if u.is_admin_level:
+                    continue  # مدیر همهٔ فرم‌ها را همیشه می‌بیند
+                raw = [k.strip() for k in (u.allowed_forms or "").split(",") if k.strip()]
+                if not raw:
+                    continue  # خالی یعنی همهٔ فرم‌های فعال — فرم جدید خودکار دیده می‌شود
+                missing = [k for k in new_keys if k not in raw]
+                if not missing:
+                    continue
+                u.allowed_forms = ",".join(raw + missing)
+                changed.extend(f"{k}:{u.username}" for k in missing)
+            if changed:
+                db.commit()
+        if row is None:
+            row = AppMeta(key=META_GRANTED_FORMS)
+            db.add(row)
+        row.value = ",".join(sorted(registry))
+        db.commit()
+    if changed:
+        logging.getLogger("survey.migrate").warning(
+            "ensure_new_forms_granted: new form key(s) %s granted to %s restricted user(s)",
+            ",".join(new_keys), len({c.split(':')[1] for c in changed}),
+        )
+    return changed
+
+
 # ---------- مهاجرت نسخهٔ 1.20.0: کد پیگیری + دادهٔ اختصاصی فرم‌ها + شناسهٔ استان کاربر ----------
 V1200_NEW_COLUMNS: dict[tuple[str, str], str] = {
     # کد پیگیری یکتا و ثابت هر پاسخ (سفارش کارفرما) — برای رکوردهای قدیمی backfill می‌شود
@@ -321,13 +392,14 @@ def ensure_v1200_columns(target_engine) -> list[str]:
 # هر تغییر ساختاری دیتابیس باید این شماره را یک واحد بالا ببرد و توضیحش را
 # به SCHEMA_CHANGELOG اضافه کند. ثبت در جدول schema_version در استارت برنامه
 # انجام می‌شود (record_schema_version) و healthz همین نسخه را گزارش می‌کند.
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA_CHANGELOG: dict[int, str] = {
     1: "پایهٔ ساختار نسخه‌های 1.9 تا 1.15 — کاربران، نقش‌ها، فرم‌های چندگانه، مورد حاد",
     2: "نسخهٔ 1.17 — درخت سازمانی: offices، users.province_id/office_ids، surveys.office_id",
     3: "نسخه‌های 1.17/1.18 — ستون password_enc برای نمایش رمز به مدیر سامانه",
     4: "نسخهٔ 1.20 — surveys.tracking_code و extra_data (فرم کارگاه) + users.province_id",
+    5: "نسخهٔ 1.21 — جدول app_meta: حافظهٔ کلیدهای فرم‌ها برای اعطای خودکار فرم تازه به کاربران محدودشده",
 }
 
 

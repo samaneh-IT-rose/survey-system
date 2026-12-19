@@ -21,6 +21,7 @@ from ..config import ORG_NAME
 from ..forms_registry import enabled_forms, form_short_title
 from ..models import Question, Survey
 from ..services.acute import acute_cell_value, acute_column_keys, acute_field_label, parse_acute_data
+from ..services.workshop import parse_workshop_data, workshop_cell_value, workshop_column_keys, workshop_field_label
 from ..utils.jalali import gdate_to_jalali_str, today_jalali_str
 
 # ستون‌های پایهٔ هر رکورد — (کلید، برچسب)
@@ -53,6 +54,9 @@ def extract_schema(db: Session, user) -> dict:
 
     فرم مورد حاد سؤال امتیازدهی ندارد؛ به‌جای آن فیلدهای اختصاصی‌اش
     (سن، نشانی، نوع خطر و…) با توکن «a:کلید» فهرست می‌شود (نسخهٔ 1.11.0).
+    فرم کارگاه هم فیلدهای اختصاصی‌اش (عنوان، استاد، تاریخ و محل برگزاری +
+    منابع اطلاع‌رسانی) با توکن «w:کلید» فهرست می‌شود (نسخهٔ 1.21.0 — نقص
+    یافتهٔ بازبینی کامل: تا 1.20 فیلدهای کارگاه در استخراج داده نبودند).
     """
     from ..services.scope import visible_form_keys
 
@@ -66,6 +70,11 @@ def extract_schema(db: Session, user) -> dict:
             items = [
                 {"id": f"a:{k}", "token": f"a:{k}", "text": acute_field_label(k)}
                 for k in acute_column_keys()
+            ]
+        elif f["key"] == "workshop":
+            items = [
+                {"id": f"w:{k}", "token": f"w:{k}", "text": workshop_field_label(k)}
+                for k in workshop_column_keys()
             ]
         else:
             questions = db.scalars(
@@ -124,6 +133,22 @@ def _resolve_columns(db: Session, field_tokens: list[str], selected_forms: list[
                     "form_key": "acute",
                 }
             )
+        elif token.startswith("w:"):
+            key = token[2:]
+            if key in seen_a or key not in workshop_column_keys():
+                continue
+            # فیلد کارگاه فقط وقتی فرم کارگاه جزو فرم‌های انتخابی است
+            if selected_forms and "workshop" not in selected_forms:
+                continue
+            seen_a.add(key)
+            columns.append(
+                {
+                    "kind": "workshop_field",
+                    "key": key,
+                    "label": workshop_field_label(key),
+                    "form_key": "workshop",
+                }
+            )
         elif token.startswith("q:"):
             try:
                 qid = int(token[2:])
@@ -165,6 +190,17 @@ def _default_columns(db: Session, selected_forms: list[str]) -> list[dict]:
                         "key": k,
                         "label": acute_field_label(k),
                         "form_key": "acute",
+                    }
+                )
+        if "workshop" in selected_forms:
+            # نسخهٔ 1.21.0 — فیلدهای اختصاصی کارگاه هم به‌صورت پیش‌فرض می‌آیند
+            for k in workshop_column_keys():
+                columns.append(
+                    {
+                        "kind": "workshop_field",
+                        "key": k,
+                        "label": workshop_field_label(k),
+                        "form_key": "workshop",
                     }
                 )
         q_rows = db.scalars(
@@ -292,12 +328,20 @@ def build_extract(
             if (s.form_key or "") == "acute"
             else {}
         )
+        workshop_data = (
+            parse_workshop_data(getattr(s, "extra_data", "") or "")
+            if (s.form_key or "") == "workshop"
+            else {}
+        )
         row: list[str] = []
         for col in columns:
             if col["kind"] == "base":
                 row.append(_base_value(s, col["key"]))
             elif col["kind"] == "acute_field":
                 row.append(acute_cell_value(acute_data, col["key"]) if acute_data else "")
+            elif col["kind"] == "workshop_field":
+                # نسخهٔ 1.21.0 — مقدار فیلدهای اختصاصی کارگاه
+                row.append(workshop_cell_value(workshop_data, col["key"]) if workshop_data else "")
             else:
                 val = answers_by_id.get(col["id"])
                 if val is None:
@@ -338,6 +382,8 @@ def build_extract_excel(db: Session, user, **kwargs) -> tuple[bytes, str]:
             headers.append(f"[{form_short_title(col.get('form_key'))}] {col['label']}")
         elif col["kind"] == "acute_field":
             headers.append(f"[{form_short_title('acute')}] {col['label']}")
+        elif col["kind"] == "workshop_field":
+            headers.append(f"[{form_short_title('workshop')}] {col['label']}")
         else:
             headers.append(col["label"])
 

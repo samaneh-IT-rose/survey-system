@@ -110,6 +110,28 @@ def _year_range() -> list[int]:
     return list(range(jy_now - 10, jy_now + 3))
 
 
+def _form_error(request: Request, user: User, status: int, error_title: str, error_message: str, error_hint: str = ""):
+    """صفحهٔ خطای دوستانه به‌جای پیام خام JSON — نسخهٔ 1.21.0.
+
+    کاربرِ لاگین‌شده وقتی فرمی را باز می‌کند که برای حسابش باز نیست
+    (مثلاً لینک باقیمانده در سربرگ قبلی یا نشانی مستقیم)، به‌جای
+    {"detail":"به این نوع فرم دسترسی ندارید."} یک صفحهٔ HTML با توضیح
+    دقیق و راهنمای رفع می‌بیند.
+    """
+    return templates.TemplateResponse(
+        request,
+        "form_error.html",
+        _ctx(
+            user,
+            page_title="دسترسی به فرم",
+            error_title=error_title,
+            error_message=error_message,
+            error_hint=error_hint,
+        ),
+        status_code=status,
+    )
+
+
 @router.get("/", response_class=HTMLResponse)
 def form_root(request: Request, user: User = Depends(page_require_perm(PERM_EDIT))):
     """مسیر قدیمی فرم — پرت به اولین فرم فعال (منوی «فرم‌های نظرسنجی»)."""
@@ -131,13 +153,26 @@ def form_page(form_key: str, request: Request, user: User = Depends(page_require
 
     form = form_by_key(form_key)
     if form is None:
-        raise HTTPException(404, detail="فرم نظرسنجی یافت نشد.")
+        # نسخهٔ 1.21.0: به‌جای پیام خام JSON، صفحهٔ توضیحی دوستانه
+        return _form_error(
+            request, user, 404,
+            "چنین فرمی در سامانه ثبت نشده است",
+            f"نشانی «{form_key}» به هیچ‌یک از فرم‌های سامانه مربوط نمی‌شود؛ ممکن است لینک قدیمی یا ناقص باشد.",
+            "اگر نشانی را دستی وارد کرده‌اید آن را بازبینی کنید یا از منوی «فرم‌ها» فرم موردنظر را انتخاب کنید.",
+        )
     # قواعد لایهٔ سازمانی (سطح استان / ادارهٔ استان) + «فرم‌های مجاز» کاربر —
     # اگر هیچ‌کدام این فرم را باز نکرده باشد، صفحهٔ ثبت باز نمی‌شود (نسخهٔ 1.9.0)
     from ..services.scope import can_access_form
 
     if not can_access_form(user, form["key"], db):
-        raise HTTPException(403, detail="به این نوع فرم دسترسی ندارید.")
+        # نسخهٔ 1.21.0: پیام خام JSON حذف شد — توضیح دقیق + راهنمای رفع
+        return _form_error(
+            request, user, 403,
+            "این فرم برای حساب کاربری شما باز نشده است",
+            "مدیر سامانه برای هر کاربر مشخص می‌کند کدام فرم‌ها را ببیند و ثبت کند؛ «فرم "
+            + form["title"] + "» در فهرست مجاز حساب شما نیست.",
+            "اگر ثبت این فرم بخشی از برنامهٔ کاری شما است، از مدیر سامانه بخواهید در صفحهٔ «کاربران» بخش «فرم‌های مجاز» آن را برایتان تیک بزند.",
+        )
 
     if form.get("kind") == "workshop":
         from ..services.form_texts import effective_form
@@ -398,11 +433,20 @@ def print_page(survey_id: int, request: Request, user: User = Depends(page_requi
 
     s = db.get(Survey, survey_id)
     if s is None:
-        raise HTTPException(404, detail="رکورد یافت نشد.")
+        # نسخهٔ 1.21.0: صفحهٔ توضیحی به‌جای JSON خام
+        return _form_error(
+            request, user, 404,
+            "رکورد یافت نشد",
+            "رکوردی با این شناسه در سامانه ثبت نشده است؛ ممکن است حذف شده باشد یا نشانی ناقص باشد.",
+        )
     from ..services.scope import can_view_record
 
     if not can_view_record(user, s, db):
-        raise HTTPException(403, detail="این رکورد در محدودهٔ دسترسی شما نیست.")
+        return _form_error(
+            request, user, 403,
+            "این رکورد در محدودهٔ دسترسی شما نیست",
+            "شما فقط رکوردهای استان/فرم‌های مجاز خودتان را می‌بینید؛ این رکورد خارج از همان محدوده است.",
+        )
     form_key = s.form_key or DEFAULT_FORM_KEY
     form = form_by_key(form_key)
     # هر فرم قالب چاپ خودش را دارد (عین فایل نمونهٔ همان فرم)

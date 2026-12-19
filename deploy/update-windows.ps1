@@ -3,6 +3,28 @@
 #  Updates the app code on C:\survey-system.
 #  WITHOUT touching: database (data\), logs, venv, run-server.bat
 #
+#  WHAT IS NEW IN app v1.21.0 (fix "you do not have access to this form type"):
+#   - ROOT CAUSE: users with an EXPLICIT allowed-forms list did not get the
+#     NEW workshop form when v1.20.0 added it, so clicking it (from an old
+#     open tab or a direct URL) produced a raw JSON error 403.
+#   - FIX 1 (migration): on startup the app now records the known form keys
+#     in a small app_meta table; any NEW form key is granted AUTOMATICALLY to
+#     every restricted user's allowed-forms list (idempotent, one-time).
+#     Admin can still revoke it later from the Users page. This also applies
+#     to future new forms automatically.
+#   - FIX 2 (friendly errors): instead of raw JSON, the user now gets a clear
+#     Persian HTML page: "این فرم برای حساب کاربری شما باز نشده است" with the
+#     form name and how to fix it (ask the admin to tick it in Users page);
+#     unknown form URLs get a friendly 404 page too.
+#   - FIX 3 (found in full review): the external API (POST /app/api/v1/surveys)
+#     crashed (500) on workshop records, dropped optional fields and tracking
+#     codes - it now shares ONE save routine with the web UI, so records from
+#     both paths are identical (all fields + TR- tracking code + correct scale).
+#   - FIX 4 (found in full review): the workshop's own fields (workshop title,
+#     professor, date, location, info sources) were missing from Data Extract;
+#     they now appear with [کارگاه آموزشی] columns and in the extract Excel.
+#   - after start, healthz must show "version":"1.21.0","schema":"5".
+#
 #  WHAT IS NEW IN app v1.20.1 (login page = the client's EXACT artwork):
 #   - the login card is no longer a hand-made SVG approximation. The client's
 #     original branding file (lolginform2.jpg) is now used AS IS: the stained
